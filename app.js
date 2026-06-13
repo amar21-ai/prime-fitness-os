@@ -273,7 +273,7 @@
   /* ════════════════════════════════════════ VIEWS ════════════════════════ */
   const views = {
 
-    /* ──────────────────────────────────────── OVERVIEW · command center */
+    /* ──────────────────────────────────────── OVERVIEW v4 · compact dense */
     overview() {
       const today = trainTypeOf(state.todayDay);
       const prog = weightProgress();
@@ -282,9 +282,9 @@
       const checklist = todayChecklist();
       const checkedCount = checklist.filter(t => state.todos[`d${today.day}-${t.id}`]).length;
       const date = new Date();
-      const dayName = ['SUN','MON','TUE','WED','THU','FRI','SAT'][date.getDay()];
-      const month = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][date.getMonth()];
-      const dateStr = `${dayName} · ${month} ${date.getDate()}, ${date.getFullYear()}`;
+      const dayLong = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][date.getDay()];
+      const month = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][date.getMonth()];
+      const dateStr = `${dayLong}  •  ${month} ${date.getDate()}, ${date.getFullYear()}  •  Week ${state.weightLog.length} / ${D.status.totalWeeks}  •  Day ${String(today.day).padStart(2,'0')} of cycle`;
       const greeting = (() => {
         const h = date.getHours();
         if (h < 5) return 'Stay focused';
@@ -299,14 +299,66 @@
       const surplus = D.targets.surplus;
       const activity = tdee - bmr;
 
+      // cycle metrics
+      const daysDone = D.cycle.filter(c => {
+        if (!['push','pull','legs','upper'].includes(c.type)) return false;
+        const exs = D.workouts[c.type].exercises;
+        return exs.some((_, i) => state.exDone[`${c.type}-${i}`]);
+      }).length;
+      const trainDays = D.cycle.filter(c => ['push','pull','legs','upper'].includes(c.type)).length;
+      const restDays = D.cycle.filter(c => c.type === 'rest').length;
+      const cyclePct = trainDays ? Math.round((daysDone / trainDays) * 100) : 0;
+
+      // checklist verdict for insights
+      const gainRate = weeklyGain();
+      const hydraDaysHit = Object.values(state.hydration).filter(c => c >= 6).length;
+      const hydraDaysShort = Object.values(state.hydration).filter(c => c > 0 && c < 6).length;
+
+      const insights = [];
+      if (gainRate != null && gainRate >= 0.25 && gainRate <= 0.40) {
+        insights.push({ tone: 'ok', icon: 'check', ttl: 'On track', desc: "You're hitting your targets." });
+      } else if (gainRate != null && gainRate < 0.25) {
+        insights.push({ tone: 'warn', icon: 'trending_down', ttl: 'Below target', desc: `Average ${gainRate.toFixed(2)} kg/wk — add 200 kcal.` });
+      } else if (gainRate != null) {
+        insights.push({ tone: 'warn', icon: 'trending_up', ttl: 'Above target', desc: `Average ${gainRate.toFixed(2)} kg/wk — cut 200 kcal.` });
+      } else {
+        insights.push({ tone: 'info', icon: 'rocket_launch', ttl: 'Ready to begin', desc: 'Log your first weight to start tracking.' });
+      }
+      if (checkedCount >= checklist.length - 1) {
+        insights.push({ tone: 'ok', icon: 'check', ttl: 'Daily compliance', desc: `${checkedCount} / ${checklist.length} items checked today.` });
+      } else {
+        insights.push({ tone: 'info', icon: 'fact_check', ttl: 'Daily checklist', desc: `${checkedCount} / ${checklist.length} items checked — finish today's list.` });
+      }
+      if (hydraDaysShort > 0) {
+        insights.push({ tone: 'warn', icon: 'water_drop', ttl: 'Hydration', desc: `Below target on ${hydraDaysShort} day${hydraDaysShort > 1 ? 's' : ''} this week.` });
+      } else if (hydraDaysHit) {
+        insights.push({ tone: 'ok', icon: 'water_drop', ttl: 'Hydration', desc: `Hit 3 L on ${hydraDaysHit} day${hydraDaysHit > 1 ? 's' : ''}.` });
+      } else {
+        insights.push({ tone: 'info', icon: 'water_drop', ttl: 'Hydration', desc: 'No water logged yet. Aim for 3 L / day.' });
+      }
+      // projected goal date
+      const planRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
+      const effectiveRate = (gainRate && gainRate > 0) ? gainRate : planRate;
+      const remainingKg = Math.max(0, D.client.targetWeight - prog.current);
+      const estWeeks = effectiveRate > 0 ? Math.ceil(remainingKg / effectiveRate) : null;
+      const projDate = new Date();
+      if (estWeeks) projDate.setDate(projDate.getDate() + estWeeks * 7);
+      const projStr = estWeeks
+        ? `${month} ${projDate.getDate()}, ${projDate.getFullYear()}`
+        : '—';
+      insights.push({ tone: 'info', icon: 'flag', ttl: 'Projected goal date', desc: projStr });
+
+      // top-checklist preview (5 items)
+      const previewList = checklist.slice(0, 5);
+
       return html`
         <div class="cc fade-in">
 
           <!-- STATUS LINE -->
           <div class="cc-status">
             <div class="greet">
-              <h1>${greeting}, ${esc(D.client.name)}</h1>
-              <div class="sub">${dateStr} &nbsp; · &nbsp; WEEK ${state.weightLog.length} / ${D.status.totalWeeks} &nbsp; · &nbsp; DAY ${String(today.day).padStart(2,'0')} OF CYCLE</div>
+              <h1>${greeting}, ${esc(D.client.name)} <span style="font-family: 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;">👋</span></h1>
+              <div class="sub">${dateStr}</div>
             </div>
             <div class="cc-pill">
               <span class="dot"></span>
@@ -314,12 +366,13 @@
             </div>
           </div>
 
-          <!-- HERO ROW · mission + trajectory -->
+          <!-- HERO ROW · Today's Mission + Goal Trajectory -->
           <div class="cc-hero-row">
 
             <!-- TODAY'S MISSION -->
             <div class="cc-card glow">
-              <div class="cc-kicker">Today's mission · Day ${String(today.day).padStart(2,'0')}</div>
+              <div class="mission-figure"><span class="mat">${today.icon}</span></div>
+              <div class="cc-kicker">Today's mission</div>
               <div class="mission-head">
                 <div>
                   <div class="mission-title">${esc(today.title)}</div>
@@ -327,24 +380,23 @@
                     ${today.muscles.map(m => `<span class="tag-chip">${esc(m)}</span>`).join('')}
                   </div>
                 </div>
-                <div class="mission-glyph"><span class="mat">${today.icon}</span></div>
               </div>
 
               <div class="stat-strip">
                 <div class="cell">
-                  <div class="lbl">FUEL</div>
+                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">local_fire_department</span>FUEL</div>
                   <div class="val">${today.calories.toLocaleString()}<span class="u"> kcal</span></div>
                 </div>
                 <div class="cell">
-                  <div class="lbl">PROTEIN</div>
+                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">egg</span>PROTEIN</div>
                   <div class="val accent">${today.protein}<span class="u"> g</span></div>
                 </div>
                 <div class="cell">
-                  <div class="lbl">SESSION</div>
+                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">schedule</span>SESSION</div>
                   <div class="val">${(D.workouts[today.type] || {duration:'—'}).duration || '—'}<span class="u"> min</span></div>
                 </div>
                 <div class="cell">
-                  <div class="lbl">WATER</div>
+                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">water_drop</span>WATER</div>
                   <div class="val">${D.targets.water}<span class="u"> L</span></div>
                 </div>
               </div>
@@ -359,165 +411,69 @@
               </div>
             </div>
 
-            <!-- GOAL TRAJECTORY -->
+            <!-- GOAL TRAJECTORY (new layout) -->
             <div class="cc-card" style="display:flex; flex-direction:column;">
               <div class="traj-head">
                 <div class="cc-kicker" style="margin-bottom:0;">Goal trajectory</div>
                 <span class="traj-tag">LEAN BULK</span>
               </div>
 
-              <div class="traj-weights">
-                <span class="traj-now">${prog.current}</span>
-                <span class="traj-now-unit">kg now</span>
-                <div class="traj-target-block">
-                  <div class="traj-target-val">${prog.target}<span class="u"> kg</span></div>
-                  <div class="traj-target-lbl">TARGET</div>
+              <div class="gt-row">
+                <div class="gt-now">
+                  <span class="v">${prog.current}<span class="u"> kg</span></span>
+                  <span class="l">CURRENT</span>
+                </div>
+                <div class="gt-mid">
+                  <div class="pct">${prog.pct.toFixed(0)}%</div>
+                  <div class="l">OF GOAL</div>
+                </div>
+                <div class="gt-target">
+                  <span class="v">${prog.target}<span class="u"> kg</span></span>
+                  <span class="l">TARGET</span>
                 </div>
               </div>
 
-              <div class="traj-progress">
-                <div class="traj-bar"><div class="fill" style="width:${Math.max(prog.pct, 1)}%"></div></div>
-                <div class="row">
-                  <span>+${prog.done.toFixed(1)} / +${prog.total.toFixed(1)} kg</span>
-                  <span class="pct">${prog.pct.toFixed(0)}% TO GOAL</span>
+              <div class="gt-bar-row">
+                <div class="gt-bar">
+                  <div class="fill" style="width:${prog.pct}%"></div>
+                  <div class="marker" style="left:${Math.max(prog.pct, 0.5)}%"></div>
+                </div>
+                <div class="gt-bar-labels">
+                  <span>+${prog.done.toFixed(1)} kg</span>
+                  <span>+${(prog.total - prog.done).toFixed(1)} kg to go</span>
                 </div>
               </div>
 
-              <div class="traj-foot">
-                <div class="traj-mini">
-                  <div class="v">0.25–0.4<span class="u"> kg/wk</span></div>
-                  <div class="l">TARGET RATE</div>
+              <div class="gt-foot">
+                <div class="gt-foot-cell">
+                  <div class="ic"><span class="mat">trending_up</span></div>
+                  <div>
+                    <div class="v">${D.targets.weeklyGain.min}–${D.targets.weeklyGain.max}<span class="u"> kg/wk</span></div>
+                    <div class="l">TARGET RATE</div>
+                  </div>
                 </div>
-                <div class="traj-mini">
-                  <div class="v">~${D.client.estimatedWeeks}<span class="u"> wks</span></div>
-                  <div class="l">EST. TO TARGET</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- SYSTEM STATUS -->
-          <div class="cc-section-label">System status</div>
-          <div class="sys-grid">
-
-            <div class="sys-tile training">
-              <div class="top">
-                <span class="mat ic">fitness_center</span>
-                <span class="nm">Training</span>
-                <span class="badge-status ${exDoneToday ? 'ready' : 'ready'}">${exDoneToday === exTotal && exTotal ? 'DONE' : 'READY'}</span>
-              </div>
-              <div class="big-num">${exDoneToday}<span class="t"> / ${exTotal || '—'}</span></div>
-              <div class="desc">exercises today</div>
-              <div class="bar"><div class="fill" style="width:${exTotal ? (exDoneToday/exTotal)*100 : 0}%"></div></div>
-              <div class="foot"><span>${exDoneToday}/${exTotal} done</span><span>this session</span></div>
-            </div>
-
-            <div class="sys-tile fuel">
-              <div class="top">
-                <span class="mat ic">restaurant</span>
-                <span class="nm">Fuel</span>
-                <span class="badge-status neutral">0 / 6</span>
-              </div>
-              <div class="big-num">0<span class="t"> / ${today.calories.toLocaleString()}</span></div>
-              <div class="desc">kcal logged</div>
-              <div class="bar"><div class="fill" style="width:0%"></div></div>
-              <div class="foot"><span>0/${today.protein}g protein</span><span>0/6 meals</span></div>
-            </div>
-
-            <div class="sys-tile supplements">
-              <div class="top">
-                <span class="mat ic">medication</span>
-                <span class="nm">Supplements</span>
-                <span class="badge-status neutral">0 / ${todaySupps().length}</span>
-              </div>
-              <div class="big-num">${todaySupps()[0] ? todaySupps()[0].time.split(' ')[0] : '—'}</div>
-              <div class="desc">next · ${todaySupps()[0] ? esc(todaySupps()[0].name) : '—'}</div>
-              <div class="dose-pips">
-                ${todaySupps().map(() => '<span class="pip"></span>').join('')}
-              </div>
-              <div class="foot"><span>${today.supps.length ? today.supps.join(' · ') : 'baseline day'}</span><span>${todaySupps().length} doses</span></div>
-            </div>
-
-            <div class="sys-tile recovery">
-              <div class="top">
-                <span class="mat ic">monitor_weight</span>
-                <span class="nm">Recovery</span>
-                <span class="badge-status neutral">LOG</span>
-              </div>
-              <div class="big-num">${prog.current.toFixed(1)}<span class="t"> kg</span></div>
-              <div class="desc">${state.weightLog.length ? `${state.weightLog.length} weigh-in${state.weightLog.length>1?'s':''} logged` : 'log first weigh-in'}</div>
-              <svg viewBox="0 0 120 28" preserveAspectRatio="none" style="width:100%;height:26px;margin-top:11px"><path d="M2 22 L24 21 L46 19 L68 16 L90 13 L118 8" fill="none" stroke="#5BA8F5" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 4" opacity="0.7"/></svg>
-              <div class="foot"><span>projected</span><span>+${prog.total.toFixed(1)} kg goal</span></div>
-            </div>
-          </div>
-
-          <!-- ANALYTICS -->
-          <div class="cc-section-label">Analytics</div>
-          <div class="analytics-row">
-
-            <!-- WEIGHT PROJECTION -->
-            <div class="analytics-card">
-              <div class="head">
-                <div>
-                  <h3>Weight projection</h3>
-                  <div class="sub">${D.status.totalWeeks}-week lean-bulk trajectory · 0.25–0.4 kg/wk</div>
-                </div>
-                <div class="legend">
-                  <span class="item" style="color:#5BA8F5"><span class="swatch">●</span> current</span>
-                  <span class="item" style="color:#CBFF4D"><span class="swatch">●</span> target</span>
-                </div>
-              </div>
-              ${projectionChartSVG()}
-            </div>
-
-            <!-- ENERGY BALANCE -->
-            <div class="analytics-card energy-card">
-              <div class="head">
-                <div>
-                  <h3>Energy balance</h3>
-                  <div class="sub">daily target · +${surplus} kcal surplus</div>
-                </div>
-              </div>
-              <div class="total">
-                <span class="v">${totalKcal.toLocaleString()}</span>
-                <span class="u">KCAL/DAY</span>
-              </div>
-              <div class="breakdown">
-                <div class="seg bmr" style="flex:${bmr}"></div>
-                <div class="seg act" style="flex:${activity}"></div>
-                <div class="seg sur" style="flex:${surplus}"></div>
-              </div>
-              <div class="rows">
-                <div class="row">
-                  <span class="swatch bmr"></span>
-                  <span class="nm">BMR</span>
-                  <span class="v">${bmr.toLocaleString()}</span>
-                </div>
-                <div class="row">
-                  <span class="swatch act"></span>
-                  <span class="nm">Activity (TDEE ${tdee.toLocaleString()})</span>
-                  <span class="v">+${activity.toLocaleString()}</span>
-                </div>
-                <div class="row surplus">
-                  <span class="swatch sur"></span>
-                  <span class="nm">Lean-bulk surplus</span>
-                  <span class="v">+${surplus}</span>
+                <div class="gt-foot-cell">
+                  <div class="ic"><span class="mat">event</span></div>
+                  <div>
+                    <div class="v">~${D.client.estimatedWeeks}<span class="u"> weeks</span></div>
+                    <div class="l">EST. TO TARGET</div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- MISSION DETAIL · checklist + cycle -->
-          <div class="detail-row">
+          <!-- MIDDLE ROW: Today checklist + Weekly cycle + Insights -->
+          <div class="cc-mid-row">
 
-            <!-- DAILY CHECKLIST -->
-            <div class="detail-card">
-              <div class="head">
-                <h3>Daily checklist</h3>
+            <!-- TODAY CHECKLIST (compact, 5 items) -->
+            <div class="tcl-card">
+              <div class="tcl-head">
+                <span class="title">Today checklist</span>
                 <span class="count">${checkedCount} / ${checklist.length}</span>
               </div>
-              <div>
-                ${checklist.map(t => {
+              <div class="tcl-list">
+                ${previewList.map(t => {
                   const k = `d${today.day}-${t.id}`;
                   const done = !!state.todos[k];
                   const tone = t.badge && t.badge.cls === 'iron' ? '#FF6B5A'
@@ -528,37 +484,180 @@
                              : t.badge && t.badge.cls === 'train' ? '#CBFF4D'
                              : '#5BA8F5';
                   return html`
-                    <div class="chk-row ${done ? 'on' : ''}" data-todo="${k}">
-                      <div class="chk-box"></div>
-                      <div class="chk-meta">
-                        <div class="lbl">${esc(t.label)}</div>
-                        ${t.sub ? `<div class="sub">${esc(t.sub)}</div>` : ''}
-                      </div>
-                      ${t.badge ? `<span class="chk-tag" style="color:${tone}; border-color:${tone}40">${esc(t.badge.txt || '')}</span>` : ''}
+                    <div class="tcl-item ${done ? 'on' : ''}" data-todo="${k}">
+                      <div class="tcl-check"></div>
+                      <span class="tcl-lbl">${esc(t.label)}</span>
+                      ${t.badge ? `<span class="tcl-tag" style="color:${tone}; border-color:${tone}40">${esc(t.badge.txt || '')}</span>` : ''}
                     </div>`;
                 }).join('')}
+              </div>
+              <div class="tcl-foot" data-action="open-today">
+                <span>View all tasks</span>
+                <span class="mat sm">arrow_forward</span>
               </div>
             </div>
 
             <!-- WEEKLY CYCLE -->
-            <div class="detail-card">
-              <div class="head">
-                <h3>Weekly cycle</h3>
-                <span style="margin-left:auto; font-family:var(--f-mono); font-size:10px; color:var(--text-3); letter-spacing:0.12em;">2-ON · 1-OFF ROTATION</span>
+            <div class="wc-card">
+              <div class="wc-head">
+                <span class="title">Weekly cycle</span>
+                <span class="sub">2-ON · 1-OFF</span>
               </div>
-              <div class="cycle-v2">
+              <div class="wc-days">
                 ${D.cycle.map(c => html`
-                  <div class="day ${c.type} ${c.day === state.todayDay ? 'now' : ''}" data-go-day="${c.day}">
-                    <div class="no">D${String(c.day).padStart(2,'0')}</div>
-                    <div class="gx"><span class="mat">${c.icon}</span></div>
+                  <div class="wc-day ${c.type} ${c.day === state.todayDay ? 'now' : ''}" data-go-day="${c.day}">
+                    <div class="lbl">D${String(c.day).padStart(2,'0')}</div>
+                    <div class="ic"><span class="mat">${c.icon}</span></div>
                     <div class="nm">${esc(c.name)}</div>
                   </div>`).join('')}
               </div>
-              <div class="cycle-foot">
-                <div class="mini"><div class="v">4</div><div class="l">TRAIN DAYS</div></div>
-                <div class="mini"><div class="v">2</div><div class="l">REST DAYS</div></div>
-                <div class="mini"><div class="v">${exTotalCount()}</div><div class="l">EXERCISES</div></div>
+              <div class="wc-metrics">
+                <div class="wc-metric">
+                  <div class="stat-body">
+                    <div class="v">${daysDone}<span class="t"> / ${trainDays}</span></div>
+                    <div class="l">DAYS DONE</div>
+                  </div>
+                </div>
+                <div class="wc-metric">
+                  <div class="stat-body">
+                    <div class="v">${trainDays}</div>
+                    <div class="l">TRAIN DAYS</div>
+                  </div>
+                </div>
+                <div class="wc-metric">
+                  <div class="stat-body">
+                    <div class="v">${restDays}</div>
+                    <div class="l">REST DAYS</div>
+                  </div>
+                </div>
+                <div class="wc-metric">
+                  <div class="stat-body">
+                    <div class="v">${cyclePct}<span class="t">%</span></div>
+                    <div class="l">CYCLE PROGRESS</div>
+                  </div>
+                  <div class="wc-mini-ring">
+                    <svg viewBox="0 0 32 32">
+                      <circle class="track" cx="16" cy="16" r="13"/>
+                      <circle class="arc" cx="16" cy="16" r="13"
+                        stroke-dasharray="${(2*Math.PI*13).toFixed(2)}"
+                        stroke-dashoffset="${((2*Math.PI*13) * (1 - cyclePct/100)).toFixed(2)}"/>
+                    </svg>
+                  </div>
+                </div>
               </div>
+            </div>
+
+            <!-- INSIGHTS -->
+            <div class="ins-card">
+              <div class="ins-head">
+                <span class="title">Insights</span>
+              </div>
+              <div class="ins-list">
+                ${insights.map(i => html`
+                  <div class="ins-row ${i.tone}">
+                    <div class="ic"><span class="mat sm">${i.icon}</span></div>
+                    <div class="body">
+                      <div class="ttl">${esc(i.ttl)}</div>
+                      <div class="desc">${esc(i.desc)}</div>
+                    </div>
+                  </div>`).join('')}
+              </div>
+              <div class="ins-foot" data-view="progress">
+                <span>View full analytics</span>
+                <span class="mat sm">arrow_forward</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM ROW: Weight projection + Energy balance + System status -->
+          <div class="cc-bot-row">
+
+            <!-- WEIGHT PROJECTION (compact 24-week trajectory) -->
+            <div class="wp-card">
+              <div class="wp-head">
+                <span class="title">Weight projection</span>
+                <div class="legend">
+                  <span class="item"><span class="dot current"></span>Current</span>
+                  <span class="item"><span class="dot target"></span>Target</span>
+                </div>
+              </div>
+              <div class="wp-sub">${D.status.totalWeeks}-week lean-bulk trajectory</div>
+              ${projectionMiniSVG()}
+            </div>
+
+            <!-- ENERGY BALANCE -->
+            <div class="eb-card">
+              <div class="eb-head">
+                <span class="title">Energy balance</span>
+              </div>
+              <div class="eb-sub">Daily target · +${surplus} kcal surplus</div>
+              <div class="eb-total">
+                <span class="v">${totalKcal.toLocaleString()}</span>
+                <span class="u">KCAL/DAY</span>
+              </div>
+              <div class="eb-bar">
+                <div class="seg bmr" style="flex:${bmr}"></div>
+                <div class="seg act" style="flex:${activity}"></div>
+                <div class="seg sur" style="flex:${surplus}"></div>
+              </div>
+              <div class="eb-rows">
+                <div class="eb-row">
+                  <span class="sw bmr"></span>
+                  <span class="nm">BMR</span>
+                  <span class="v">${bmr.toLocaleString()}</span>
+                </div>
+                <div class="eb-row">
+                  <span class="sw act"></span>
+                  <span class="nm">Activity (TDEE ${tdee.toLocaleString()})</span>
+                  <span class="v">+${activity.toLocaleString()}</span>
+                </div>
+                <div class="eb-row surplus">
+                  <span class="sw sur"></span>
+                  <span class="nm">Lean-bulk surplus</span>
+                  <span class="v">+${surplus}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- SYSTEM STATUS (compact list) -->
+            <div class="ss-card">
+              <div class="ss-head">
+                <span class="title">System status</span>
+              </div>
+              <div class="ss-list">
+                <div class="ss-row training">
+                  <div class="ic"><span class="mat">fitness_center</span></div>
+                  <span class="nm">Training</span>
+                  <span class="stat">${exDoneToday} / ${exTotal || 0}</span>
+                  <span class="badge-status ${exDoneToday === exTotal && exTotal ? 'good' : 'ready'}">${exDoneToday === exTotal && exTotal ? 'DONE' : 'READY'}</span>
+                </div>
+                <div class="ss-row nutrition">
+                  <div class="ic"><span class="mat">restaurant</span></div>
+                  <span class="nm">Nutrition</span>
+                  <span class="stat">${checkedCount > 0 ? '1' : '0'} / 6</span>
+                  <span class="badge-status ${checkedCount > 0 ? 'ontrack' : 'pending'}">${checkedCount > 0 ? 'ON TRACK' : 'PENDING'}</span>
+                </div>
+                <div class="ss-row supplements">
+                  <div class="ic"><span class="mat">medication</span></div>
+                  <span class="nm">Supplements</span>
+                  <span class="stat">0 / ${todaySupps().length}</span>
+                  <span class="badge-status pending">PENDING</span>
+                </div>
+                <div class="ss-row recovery">
+                  <div class="ic"><span class="mat">monitor_weight</span></div>
+                  <span class="nm">Recovery</span>
+                  <span class="stat">${prog.current.toFixed(1)} kg</span>
+                  <span class="badge-status good">GOOD</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FOOTER BANNER -->
+          <div class="cc-foot-banner">
+            <div class="ic"><span class="mat sm">info</span></div>
+            <div class="copy">
+              <strong>Consistency is the multiplier.</strong> Trust the plan. Build by rep, by meal, by day.
             </div>
           </div>
 
@@ -673,6 +772,21 @@
       const pct = exercises.length ? (doneCount / exercises.length) * 100 : 0;
 
       return html`
+        <div class="view-header fade-in">
+          <div class="vh-title">
+            <h1>Training Plan</h1>
+            <span class="vh-sub">${esc(D.client.name)} · ${esc(D.client.goal)} · ${types.length}-day split</span>
+          </div>
+          <div class="export-group">
+            <button class="export-btn ghost" data-action="export-pdf-training-today" title="Export only the currently selected workout">
+              <span class="mat sm">today</span> Today's PDF
+            </button>
+            <button class="export-btn" data-action="export-pdf-training-week" title="Export the full weekly training plan (all workouts + images)">
+              <span class="mat sm">picture_as_pdf</span> Full plan PDF
+            </button>
+          </div>
+        </div>
+
         <div class="train-tabs fade-in">
           ${types.map(t => html`
             <button class="train-tab ${t} ${t === wk ? 'active' : ''}" data-workout="${t}">
@@ -745,6 +859,14 @@
             <div class="nut-head">
               <h1>Today's Nutrition</h1>
               <span class="nut-day-pill">Day ${String(dayMeta.day).padStart(2,'0')} · ${esc(dayMeta.title)}</span>
+              <div class="export-group nh-export">
+                <button class="export-btn ghost" data-action="export-pdf-nutrition-today" title="Export only the selected day">
+                  <span class="mat sm">today</span> Today's PDF
+                </button>
+                <button class="export-btn" data-action="export-pdf-nutrition-week" title="Export the full 7-day nutrition plan">
+                  <span class="mat sm">picture_as_pdf</span> Full plan PDF
+                </button>
+              </div>
             </div>
 
             <!-- day tabs -->
@@ -1764,6 +1886,47 @@
     return [];
   }
 
+  /* compact projection chart for Overview bottom row */
+  function projectionMiniSVG() {
+    const start = D.client.weight;
+    const target = D.client.targetWeight;
+    const totalWk = D.status.totalWeeks;
+    const w = 360, h = 140, pad = { l: 28, r: 16, t: 18, b: 24 };
+    const innerW = w - pad.l - pad.r;
+    const innerH = h - pad.t - pad.b;
+
+    const yMin = Math.floor(start - 2);
+    const yMax = Math.ceil(target + 1);
+    const yToPx = v => pad.t + innerH * (1 - (v - yMin) / (yMax - yMin));
+    const xToPx = wk => pad.l + innerW * (wk / totalWk);
+
+    const yTicks = [start, Math.round((start + target) / 2), target];
+    const xTicks = [0, Math.round(totalWk / 4), Math.round(totalWk / 2), Math.round(totalWk * 3 / 4), totalWk];
+
+    const startX = xToPx(0), startY = yToPx(start);
+    const endX = xToPx(totalWk), endY = yToPx(target);
+
+    return html`
+      <svg class="wp-chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
+        <!-- subtle grid -->
+        ${yTicks.map(v => `<line x1="${pad.l}" y1="${yToPx(v)}" x2="${w - pad.r}" y2="${yToPx(v)}" stroke="#ffffff08" stroke-dasharray="2 4"/>`).join('')}
+        <!-- y-axis labels -->
+        ${yTicks.map(v => `<text x="${pad.l - 6}" y="${yToPx(v) + 4}" text-anchor="end" fill="#6F6759" font-size="9" font-family="Space Mono">${v}</text>`).join('')}
+        <!-- x-axis labels -->
+        ${xTicks.map(wk => `<text x="${xToPx(wk)}" y="${h - pad.b + 16}" text-anchor="middle" fill="#6F6759" font-size="9" font-family="Space Mono">WK${wk}</text>`).join('')}
+        <!-- projection line -->
+        <line x1="${startX}" y1="${startY}" x2="${endX}" y2="${endY}"
+              stroke="#CBFF4D" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 5" opacity="0.7"/>
+        <!-- current point -->
+        <circle cx="${startX}" cy="${startY}" r="5" fill="#5BA8F5" stroke="#15120E" stroke-width="2.5"/>
+        <text x="${startX}" y="${startY - 12}" text-anchor="middle" fill="#F4F1EA" font-size="10" font-family="Archivo" font-weight="700">${start}</text>
+        <!-- target point -->
+        <circle cx="${endX}" cy="${endY}" r="5" fill="#CBFF4D" stroke="#15120E" stroke-width="2.5"/>
+        <text x="${endX}" y="${endY - 12}" text-anchor="middle" fill="#CBFF4D" font-size="10" font-family="Archivo" font-weight="700">${target}</text>
+      </svg>
+    `;
+  }
+
   function projectionChartSVG() {
     const prog = weightProgress();
     const total = D.status.totalWeeks;
@@ -2005,6 +2168,11 @@
       go('today');
       return;
     }
+    const navTo = e.target.closest('[data-view]');
+    if (navTo) {
+      const v = navTo.dataset.view;
+      if (views[v]) { go(v); return; }
+    }
     const act = e.target.closest('[data-action]');
     if (act) {
       const a = act.dataset.action;
@@ -2015,6 +2183,10 @@
       if (a === 'how-it-works') toast('Walkthrough coming soon — for now, follow the timeline top to bottom.', 'play_circle');
       if (a === 'supp-safety') toast('See README · references/supplement_safety.md for full citations.', 'shield');
       if (a === 'export-progress') exportProgressCSV();
+      if (a === 'export-pdf-training-today') exportPlanPDF('training', 'today');
+      if (a === 'export-pdf-training-week') exportPlanPDF('training', 'week');
+      if (a === 'export-pdf-nutrition-today') exportPlanPDF('nutrition', 'today');
+      if (a === 'export-pdf-nutrition-week') exportPlanPDF('nutrition', 'week');
       return;
     }
 
@@ -2063,6 +2235,323 @@
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
     toast('Progress exported');
+  }
+
+  /* ──────────────────────────────────────── PDF export (print to PDF) */
+  function exportPlanPDF(kind, scope) {
+    const isToday = scope === 'today';
+    let body, scopeLabel;
+    if (kind === 'training') {
+      const keys = isToday ? [state.activeWorkout] : ['push', 'pull', 'legs', 'upper', 'rest', 'flex'];
+      body = buildTrainingPrintHTML(keys);
+      scopeLabel = isToday
+        ? `${state.activeWorkout.charAt(0).toUpperCase() + state.activeWorkout.slice(1)} Day`
+        : 'Full Week';
+    } else {
+      const days = isToday ? [state.selectedDay] : [1, 2, 3, 4, 5, 6, 7];
+      body = buildNutritionPrintHTML(days);
+      scopeLabel = isToday
+        ? `Day ${String(state.selectedDay).padStart(2,'0')} · ${esc(trainTypeOf(state.selectedDay).title)}`
+        : 'Full Week';
+    }
+    const title = kind === 'training'
+      ? `PRIME · ${D.client.name} · Training Plan`
+      : `PRIME · ${D.client.name} · Nutrition Plan`;
+
+    const doc = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>${printStylesheet()}</style>
+</head>
+<body>
+<header class="p-cover">
+  <div class="p-brand">
+    <div class="p-mark">P<span>.</span></div>
+    <div>
+      <div class="p-name">PRIME</div>
+      <div class="p-sub">Fitness OS</div>
+    </div>
+  </div>
+  <div class="p-meta">
+    <div class="p-meta-row"><span>Client</span><b>${esc(D.client.name)}</b></div>
+    <div class="p-meta-row"><span>Goal</span><b>${esc(D.client.goal)}</b></div>
+    <div class="p-meta-row"><span>Plan</span><b>${kind === 'training' ? 'Training' : 'Nutrition'} · ${esc(scopeLabel)}</b></div>
+    <div class="p-meta-row"><span>Date</span><b>${esc(new Date().toISOString().slice(0,10))}</b></div>
+  </div>
+</header>
+${body}
+<footer class="p-foot">PRIME · Fitness OS · ${esc(D.client.name)} · ${esc(new Date().toISOString().slice(0,10))}</footer>
+<script>
+  (function () {
+    function waitForImages() {
+      var imgs = Array.from(document.images);
+      if (!imgs.length) return Promise.resolve();
+      return Promise.all(imgs.map(function (img) {
+        if (img.complete && img.naturalWidth) return Promise.resolve();
+        return new Promise(function (r) {
+          var done = false;
+          function finish() { if (done) return; done = true; r(); }
+          img.addEventListener('load', finish);
+          img.addEventListener('error', finish);
+          setTimeout(finish, 4000);
+        });
+      }));
+    }
+    window.addEventListener('load', function () {
+      waitForImages().then(function () { setTimeout(function () { window.print(); }, 200); });
+    });
+    window.addEventListener('afterprint', function () { window.close(); });
+  })();
+<\/script>
+</body>
+</html>`;
+
+    const w = window.open('', '_blank', 'width=900,height=1100');
+    if (!w) { toast('Allow popups to export the PDF.', 'error'); return; }
+    w.document.open();
+    w.document.write(doc);
+    w.document.close();
+    const label = kind === 'training'
+      ? (isToday ? 'workout' : 'training plan')
+      : (isToday ? 'day' : 'nutrition plan');
+    toast(`${label.charAt(0).toUpperCase() + label.slice(1)} ready — choose "Save as PDF" in the print dialog.`, 'picture_as_pdf');
+  }
+
+  function buildTrainingPrintHTML(keys) {
+    const sections = keys.map(key => {
+      const w = D.workouts[key];
+      if (!w) return '';
+      const cyc = D.cycle.find(c => c.type === key) || {};
+      const title = `${key.charAt(0).toUpperCase() + key.slice(1)} Day`;
+      const exHTML = w.exercises.length
+        ? w.exercises.map(ex => {
+            const hasImg = !!ex.image;
+            const imgUrl = hasImg ? exImage(ex.image, 0) : '';
+            return html`
+              <div class="p-ex ${hasImg ? 'has-img' : ''}">
+                <div class="p-ex-text">
+                  <div class="p-ex-head">
+                    <div class="p-ex-nm">${esc(ex.name)}${ex.primary ? ' <span class="p-pri">PRIMARY</span>' : ''}</div>
+                    <div class="p-ex-grp">${esc(ex.group || '')}</div>
+                  </div>
+                  <div class="p-ex-spec">
+                    <span><b>${ex.sets}</b> sets</span>
+                    <span><b>${esc(ex.reps)}</b> reps</span>
+                    <span>Rest <b>${esc(ex.rest)}</b></span>
+                    <span>Tempo <b>${esc(ex.tempo)}</b></span>
+                    <span>RIR <b>${esc(ex.rir)}</b></span>
+                  </div>
+                  ${ex.cue ? `<div class="p-ex-line"><b>Cue · </b>${esc(ex.cue)}</div>` : ''}
+                  ${ex.form ? `<div class="p-ex-line"><b>Form · </b>${esc(ex.form)}</div>` : ''}
+                </div>
+                ${hasImg ? `<div class="p-ex-img"><img src="${imgUrl}" alt="${esc(ex.name)} demonstration" crossorigin="anonymous"></div>` : ''}
+              </div>`;
+          }).join('')
+        : `<div class="p-empty">Free choice · listen to the body. Light cardio, mobility, or fun activity.</div>`;
+      return html`
+        <section class="p-section">
+          <div class="p-sec-head">
+            <div>
+              <div class="p-sec-kicker">SESSION</div>
+              <h2>${esc(title)}</h2>
+              <div class="p-sec-sub">${esc((cyc.muscles || w.muscles || []).join(' · '))}</div>
+            </div>
+            <div class="p-sec-stats">
+              <div><span>Duration</span><b>${w.duration} min</b></div>
+              <div><span>Exercises</span><b>${w.exercises.length}</b></div>
+            </div>
+          </div>
+          <div class="p-ex-list">${exHTML}</div>
+        </section>`;
+    }).join('');
+    return `<main class="p-main">${sections}</main>`;
+  }
+
+  function buildNutritionPrintHTML(days) {
+    const cycleDays = D.cycle.filter(c => days.includes(c.day));
+    const isToday = days.length === 1;
+    const sections = cycleDays.map(c => {
+      const meals = D.meals[c.day] || [];
+      const mealHTML = meals.length
+        ? meals.map(m => html`
+            <div class="p-meal">
+              <div class="p-meal-head">
+                <div class="p-meal-time">${esc(m.time)}</div>
+                <div class="p-meal-nm">
+                  ${esc(m.name)}
+                  ${m.tag ? `<span class="p-meal-tag">${esc(m.tag)}</span>` : ''}
+                </div>
+                <div class="p-meal-stats">
+                  <b>${m.calories}</b> kcal · <b>${m.protein}g</b> P
+                </div>
+              </div>
+              <ul class="p-meal-foods">
+                ${m.foods.map(f => `<li>${f.em} ${esc(f.nm)} <span>${esc(f.qty)}</span></li>`).join('')}
+              </ul>
+              ${m.notes ? `<div class="p-meal-notes"><b>Note · </b>${esc(m.notes)}</div>` : ''}
+            </div>`).join('')
+        : `<div class="p-empty">No meals defined for this day.</div>`;
+      return html`
+        <section class="p-section">
+          <div class="p-sec-head">
+            <div>
+              <div class="p-sec-kicker">DAY ${String(c.day).padStart(2,'0')}</div>
+              <h2>${esc(c.title)}</h2>
+              <div class="p-sec-sub">${esc((c.muscles || []).join(' · '))}</div>
+            </div>
+            <div class="p-sec-stats">
+              <div><span>Calories</span><b>${c.calories}</b></div>
+              <div><span>Protein</span><b>${c.protein}g</b></div>
+            </div>
+          </div>
+          <div class="p-meal-list">${mealHTML}</div>
+        </section>`;
+    }).join('');
+    const targetsRow = isToday ? '' : `
+      <section class="p-section p-targets">
+        <div class="p-sec-head">
+          <div>
+            <div class="p-sec-kicker">DAILY TARGETS</div>
+            <h2>Weekly Macro Frame</h2>
+          </div>
+        </div>
+        <div class="p-targets-grid">
+          <div><span>Calories</span><b>${D.targets.calories.toLocaleString()}</b><small>kcal</small></div>
+          <div><span>Protein</span><b>${D.targets.protein}</b><small>g</small></div>
+          <div><span>Carbs</span><b>${D.targets.carbs}</b><small>g</small></div>
+          <div><span>Fats</span><b>${D.targets.fats}</b><small>g</small></div>
+          <div><span>Fibre</span><b>${D.targets.fibre}</b><small>g</small></div>
+          <div><span>Water</span><b>${D.targets.water}</b><small>L</small></div>
+        </div>
+      </section>`;
+    return `<main class="p-main">${targetsRow}${sections}</main>`;
+  }
+
+  function printStylesheet() {
+    return `
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; background: #fff; color: #16170f; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 12px; line-height: 1.45; }
+      h1, h2, h3 { font-family: 'Archivo', sans-serif; margin: 0; letter-spacing: -0.015em; color: #0e0f08; }
+      h2 { font-size: 22px; font-weight: 800; }
+      b { font-weight: 700; color: #0e0f08; }
+
+      .p-cover {
+        display: flex; justify-content: space-between; align-items: flex-end;
+        padding: 28px 32px 22px; border-bottom: 2px solid #16170f;
+      }
+      .p-brand { display: flex; align-items: center; gap: 14px; }
+      .p-mark {
+        width: 56px; height: 56px; background: #16170f; color: #d9ff5b;
+        font-family: 'Archivo', sans-serif; font-weight: 900; font-size: 28px;
+        display: flex; align-items: center; justify-content: center; border-radius: 14px;
+      }
+      .p-mark span { color: #d9ff5b; }
+      .p-name { font-family: 'Archivo', sans-serif; font-weight: 900; font-size: 24px; letter-spacing: -0.02em; }
+      .p-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: #6b6c5e; letter-spacing: 0.18em; text-transform: uppercase; }
+      .p-meta { display: grid; grid-template-columns: auto auto; gap: 4px 16px; font-family: 'Space Mono', monospace; font-size: 10.5px; }
+      .p-meta-row { display: contents; }
+      .p-meta-row span { color: #8a8b7c; text-transform: uppercase; letter-spacing: 0.14em; }
+      .p-meta-row b { color: #0e0f08; }
+
+      .p-main { padding: 22px 32px 40px; }
+
+      .p-section { margin: 0 0 26px; padding: 0 0 18px; border-bottom: 1px dashed #d8d9c8; break-inside: avoid; page-break-inside: avoid; }
+      .p-section:last-child { border-bottom: none; }
+      .p-sec-head {
+        display: flex; justify-content: space-between; align-items: flex-end;
+        margin-bottom: 14px; gap: 18px;
+      }
+      .p-sec-kicker { font-family: 'Space Mono', monospace; font-size: 9.5px; color: #8a8b7c; letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 4px; }
+      .p-sec-sub { font-family: 'Hanken Grotesk', sans-serif; font-size: 11px; color: #5a5b4f; margin-top: 3px; }
+      .p-sec-stats { display: flex; gap: 18px; font-size: 11px; }
+      .p-sec-stats > div { display: flex; flex-direction: column; align-items: flex-end; }
+      .p-sec-stats span { font-family: 'Space Mono', monospace; font-size: 9px; color: #8a8b7c; letter-spacing: 0.14em; text-transform: uppercase; }
+      .p-sec-stats b { font-family: 'Archivo', sans-serif; font-size: 18px; font-weight: 800; }
+
+      /* training */
+      .p-ex-list { display: flex; flex-direction: column; gap: 10px; }
+      .p-ex {
+        padding: 11px 14px; border: 1px solid #e6e7d3; border-radius: 9px;
+        break-inside: avoid; page-break-inside: avoid;
+      }
+      .p-ex.has-img {
+        display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px; align-items: stretch;
+      }
+      .p-ex.has-img .p-ex-text { min-width: 0; }
+      .p-ex-img {
+        background: #f7f7ec; border: 1px solid #e6e7d3; border-radius: 7px;
+        overflow: hidden; display: flex; align-items: center; justify-content: center;
+        min-height: 130px;
+      }
+      .p-ex-img img {
+        max-width: 100%; max-height: 160px; width: 100%; height: auto;
+        object-fit: contain; display: block;
+      }
+      .p-ex-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+      .p-ex-nm { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13.5px; color: #0e0f08; }
+      .p-pri {
+        display: inline-block; background: #d9ff5b; color: #0e0f08; padding: 2px 6px;
+        border-radius: 4px; font-family: 'Space Mono', monospace; font-size: 8.5px;
+        letter-spacing: 0.14em; margin-left: 6px; vertical-align: middle;
+      }
+      .p-ex-grp { font-family: 'Space Mono', monospace; font-size: 9.5px; color: #8a8b7c; letter-spacing: 0.14em; text-transform: uppercase; }
+      .p-ex-spec {
+        display: flex; flex-wrap: wrap; gap: 14px;
+        font-size: 11px; color: #5a5b4f; padding: 5px 0 2px;
+        border-bottom: 1px dashed #ececdf; margin-bottom: 5px;
+      }
+      .p-ex-spec b { color: #16170f; }
+      .p-ex-line { font-size: 11px; color: #45463c; margin-top: 3px; }
+      .p-ex-line b { color: #0e0f08; }
+      .p-empty { font-size: 11px; color: #6b6c5e; font-style: italic; padding: 8px 0; }
+
+      /* nutrition */
+      .p-meal-list { display: flex; flex-direction: column; gap: 9px; }
+      .p-meal {
+        padding: 10px 14px; border: 1px solid #e6e7d3; border-radius: 9px;
+        break-inside: avoid; page-break-inside: avoid;
+      }
+      .p-meal-head { display: flex; align-items: center; gap: 14px; margin-bottom: 5px; }
+      .p-meal-time { font-family: 'Space Mono', monospace; font-size: 11px; color: #0e0f08; font-weight: 700; min-width: 48px; }
+      .p-meal-nm { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13px; color: #0e0f08; flex: 1; }
+      .p-meal-tag {
+        display: inline-block; background: #16170f; color: #d9ff5b; padding: 2px 7px;
+        border-radius: 4px; font-family: 'Space Mono', monospace; font-size: 8.5px;
+        letter-spacing: 0.14em; margin-left: 6px;
+      }
+      .p-meal-stats { font-family: 'Space Mono', monospace; font-size: 11px; color: #16170f; }
+      .p-meal-foods { list-style: none; padding: 0; margin: 4px 0 0; columns: 2; column-gap: 18px; }
+      .p-meal-foods li { font-size: 11px; color: #45463c; padding: 1.5px 0; break-inside: avoid; }
+      .p-meal-foods li span { color: #8a8b7c; margin-left: 5px; font-family: 'Space Mono', monospace; font-size: 10px; }
+      .p-meal-notes { font-size: 10.5px; color: #5a5b4f; margin-top: 6px; padding-top: 5px; border-top: 1px dashed #ececdf; }
+      .p-meal-notes b { color: #0e0f08; }
+
+      .p-targets { background: #f7f7ec; padding: 16px 18px; border: 1px solid #e6e7d3; border-radius: 11px; }
+      .p-targets-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 6px; }
+      .p-targets-grid > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+      .p-targets-grid span { font-family: 'Space Mono', monospace; font-size: 9px; color: #8a8b7c; letter-spacing: 0.14em; text-transform: uppercase; }
+      .p-targets-grid b { font-family: 'Archivo', sans-serif; font-size: 22px; font-weight: 800; line-height: 1; }
+      .p-targets-grid small { font-family: 'Space Mono', monospace; font-size: 10px; color: #5a5b4f; }
+
+      .p-foot {
+        padding: 14px 32px; border-top: 1px solid #d8d9c8;
+        font-family: 'Space Mono', monospace; font-size: 9.5px; color: #8a8b7c;
+        letter-spacing: 0.16em; text-transform: uppercase; text-align: center;
+      }
+
+      @page { size: A4; margin: 14mm 12mm; }
+      @media print {
+        .p-cover { padding: 12px 6px 14px; }
+        .p-main { padding: 18px 6px 8px; }
+        .p-foot { padding: 8px 6px; }
+        .p-section { page-break-inside: auto; }
+      }
+    `;
   }
 
   /* ──────────────────────────────────────── modal */

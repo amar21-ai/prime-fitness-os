@@ -52,7 +52,7 @@ window.PRIME = (function () {
     { day: 4, type: 'legs',  name: 'Legs',    title: 'Leg Day',     calories: 3060, protein: 196, supps: [],                muscles: ['Quads', 'Hamstrings', 'Calves'],  icon: 'directions_walk'   },
     { day: 5, type: 'upper', name: 'Upper',   title: 'Upper Day',   calories: 3060, protein: 177, supps: ['iron', 'milga', 'd3'], muscles: ['Arms', 'Chest', 'Shoulders'], icon: 'accessibility_new'   },
     { day: 6, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2400, protein: 159, supps: [],                muscles: ['Recovery'],                       icon: 'self_improvement'   },
-    { day: 7, type: 'flex',  name: 'Flex',    title: 'Flex Day',    calories: 2800, protein: 170, supps: [],                muscles: ['Free meal · own choice'],         icon: 'stars'   },
+    { day: 7, type: 'flex',  name: 'Flex',    title: 'Flex Day',    calories: 2800, protein: 170, supps: [],                muscles: ['Free meal · own choice'],         icon: 'auto_awesome'   },
   ];
 
   /* ───── Workouts (exercises per training type) */
