@@ -950,79 +950,342 @@
       `;
     },
 
-    /* ──────────────────────────────────────── SUPPLEMENTS */
+    /* ──────────────────────────────────────── SUPPLEMENTS v2 */
     supplements() {
+      const day = state.selectedDay;
+      const dayMeta = trainTypeOf(day);
+      const isIronDay = dayMeta.supps.includes('iron');
+      const isMilgaDay = dayMeta.supps.includes('milga');
+      const isD3Day = dayMeta.supps.includes('d3');
+
+      const t = id => !!state.todos[`d${day}-${id}`];
+      const dailyIds = ['creatine', 'omega', 'cazn-1', 'cazn-2'];
+      const dailyTaken = dailyIds.filter(t).length;
+      const dailyTotal = dailyIds.length;
+      const ironTaken = t('iron');
+      const cups = state.hydration[day] || 0;
+      const hydraDone = cups >= 6;
+      const hydraLiters = (cups * 0.5).toFixed(1);
+
       return html`
-        <div class="section-head" style="margin-top:0;">
-          <h2>Supplement timeline</h2>
-          <span class="sub">Timing-safe stack · researched against NIH ODS / EFSA / ISSN</span>
-        </div>
+        <div class="supp-layout fade-in">
 
-        <div class="supp-timeline fade-in">
-          ${D.supplementsTimeline.map(s => html`
-            <div class="supp-step">
-              <div class="head">
-                <div class="time-ico"><span class="mat sm">${timeIcon(s.when)}</span></div>
-                <div class="time-block">
-                  <div class="time">${esc(s.time)} · ${esc(s.when)}</div>
-                  <div class="name">${esc(s.name)}</div>
+          <!-- ─── LEFT: timeline -->
+          <div class="supp-main">
+            <div class="supp-head">
+              <div>
+                <h1>Supplement Timeline</h1>
+                <div class="sub">Timing-safe stack &nbsp;·&nbsp; Research-backed &nbsp;·&nbsp; Built for results</div>
+              </div>
+              <button class="how-btn" data-action="how-it-works">
+                <span class="play-ic"><span class="mat">play_arrow</span></span>
+                How it works
+              </button>
+            </div>
+
+            <!-- day tabs -->
+            <div class="day-tabs">
+              ${D.cycle.map(c => html`
+                <div class="day-tab ${c.day === day ? 'active' : ''}" data-day-pick="${c.day}">
+                  <div class="no">DAY ${String(c.day).padStart(2,'0')}</div>
+                  <div class="nm">${esc(c.name)}</div>
+                </div>`).join('')}
+            </div>
+
+            <!-- vertical timeline -->
+            <div class="supp-tl">
+
+              <!-- MORNING -->
+              <div class="supp-tl-row">
+                <div class="supp-time-col">
+                  <div class="supp-time-circle morning"><span class="mat">wb_sunny</span></div>
+                  <div class="supp-time-label">
+                    <div class="t">07:30</div>
+                    <div class="p">MORNING</div>
+                  </div>
+                </div>
+                <div class="supp-card-v2 morning">
+                  <div class="head">
+                    <span class="mat">wb_sunny</span>
+                    <span class="title">Morning</span>
+                    <span class="sep">·</span>
+                    <span class="context">Breakfast</span>
+                    <span class="badge-status daily">DAILY</span>
+                  </div>
+                  <div class="supp-chips">
+                    <div class="supp-chip-v2 milga">
+                      <div class="ico"><span class="mat">medication</span></div>
+                      <div class="meta">
+                        <div class="nm">Milga</div>
+                        <div class="dose">1 tab</div>
+                      </div>
+                    </div>
+                    <div class="supp-chip-v2 coffee">
+                      <div class="ico"><span class="mat">coffee</span></div>
+                      <div class="meta">
+                        <div class="nm">Coffee</div>
+                        <div class="dose">1 cup (if using)</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="supp-info-note">
+                    <strong>Milga:</strong> B-complex + Mg + CoQ10
+                    <span class="schedule-tag">ALT DAYS · 2 ON / 1 OFF</span>
+                  </div>
+                  <div class="supp-info-note" style="margin-top:6px;">
+                    Coffee / tea — OK now (no iron in this window)
+                  </div>
                 </div>
               </div>
-              <div class="supp-list">
-                ${s.items.map(it => html`
-                  <div class="supp-item">
-                    <div class="nm"><strong>${esc(it.nm.split('—')[0].trim())}</strong>${it.nm.includes('—') ? ' — ' + esc(it.nm.split('—').slice(1).join('—').trim()) : ''} <span class="badge ${it.tag} sm" style="margin-left:6px;">${esc(it.every)}</span></div>
-                    <div class="dose">${esc(it.dose)}</div>
-                  </div>`).join('')}
-              </div>
-              ${s.note ? `<div class="supp-note">${esc(s.note)}</div>` : ''}
-            </div>`).join('')}
-        </div>
 
-        <div class="warn-card fade-in">
-          <div class="head">
-            <div class="ic"><span class="mat sm">block</span></div>
-            <h3>Do not take with iron · wait 2 hours</h3>
-          </div>
-          <div class="avoid-row">
-            ${D.avoidWithIron.map(a => html`<span class="avoid-chip"><span class="em">${a.em}</span>${esc(a.nm)}</span>`).join('')}
-          </div>
-          <div style="margin-top:14px; color:var(--text-2); font-size:13px;">
-            <strong style="color:var(--red);">Pair instead:</strong> iron + Vitamin C (orange · lemon · guava) for 2–4× absorption.
-          </div>
-        </div>
-
-        <div class="section-head"><h2>Safety flags</h2><span class="sub">Read before starting</span></div>
-        <div class="row-2">
-          ${D.safetyFlags.map(f => html`
-            <div class="card" style="border-left: 3px solid var(--red);">
-              <div class="head" style="margin-bottom:6px;">
-                <span class="mat sm" style="color:var(--red)">priority_high</span>
-                <h3 style="font-size:14px; color:var(--red);">${esc(f.title)}</h3>
-              </div>
-              <p style="margin:0; color:var(--text-2); font-size:13px;">${esc(f.body)}</p>
-            </div>`).join('')}
-        </div>
-
-        <div class="card elevated mt-18">
-          <div class="head">
-            <span class="mat" style="color:var(--cyan)">science</span>
-            <h3>Re-check schedule</h3>
-          </div>
-          <div class="row-4">
-            ${[
-              { when: 'NOW',         what: 'CBC + ferritin', ic: 'biotech' },
-              { when: 'EVERY 4 WK',  what: 'Photos · weigh', ic: 'photo_camera' },
-              { when: '+ 8 WEEKS',   what: 'Ferritin re-test', ic: 'bloodtype' },
-              { when: '+ 3 MONTHS',  what: '25(OH)D vitamin D', ic: 'wb_sunny' },
-            ].map(c => html`
-              <div style="padding:14px; background:var(--bg-3); border-radius:12px; display:grid; grid-template-columns:32px 1fr; gap:10px; align-items:center;">
-                <div style="width:32px; height:32px; background:var(--accent-soft); color:var(--accent); border-radius:10px; display:flex; align-items:center; justify-content:center;"><span class="mat sm">${c.ic}</span></div>
-                <div>
-                  <div style="font-family:var(--f-mono); font-size:10.5px; letter-spacing:0.16em; color:var(--text-3); text-transform:uppercase;">${esc(c.when)}</div>
-                  <div style="font-weight:600; color:var(--text-0); font-size:13px;">${esc(c.what)}</div>
+              <!-- MIDDAY -->
+              <div class="supp-tl-row">
+                <div class="supp-time-col">
+                  <div class="supp-time-circle midday"><span class="mat">light_mode</span></div>
+                  <div class="supp-time-label">
+                    <div class="t">11:00</div>
+                    <div class="p">MIDDAY</div>
+                  </div>
                 </div>
-              </div>`).join('')}
+                <div class="supp-card-v2 midday">
+                  <div class="head">
+                    <span class="mat">light_mode</span>
+                    <span class="title">Midday</span>
+                    <span class="sep">·</span>
+                    <span class="context">Iron window</span>
+                    <span class="badge-status iron">IRON DAYS</span>
+                  </div>
+                  <div class="supp-chips">
+                    <div class="supp-chip-v2 iron">
+                      <div class="ico"><span class="mat">medication</span></div>
+                      <div class="meta">
+                        <div class="nm">Iron (ferrous sulfate)</div>
+                        <div class="dose">65 mg</div>
+                      </div>
+                    </div>
+                    <div class="supp-chip-v2 vitc">
+                      <div class="ico"><span class="mat">nutrition</span></div>
+                      <div class="meta">
+                        <div class="nm">Vitamin C</div>
+                        <div class="dose">500 mg</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="supp-warn-inline">
+                    <div class="copy">Take with fruit only. <strong>NO dairy, coffee, tea, or calcium</strong> around this window.</div>
+                    <button class="more" data-action="supp-safety">Learn more</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PRE-WORKOUT -->
+              <div class="supp-tl-row">
+                <div class="supp-time-col">
+                  <div class="supp-time-circle preworkout"><span class="mat">bolt</span></div>
+                  <div class="supp-time-label">
+                    <div class="t">16:30</div>
+                    <div class="p">PRE-WORKOUT</div>
+                  </div>
+                </div>
+                <div class="supp-card-v2 preworkout">
+                  <div class="head">
+                    <span class="mat">bolt</span>
+                    <span class="title">Pre-workout</span>
+                    <span class="badge-status daily">DAILY</span>
+                  </div>
+                  <div class="supp-chips">
+                    <div class="supp-chip-v2 creatine">
+                      <div class="ico"><span class="mat">fitness_center</span></div>
+                      <div class="meta">
+                        <div class="nm">Creatine Monohydrate</div>
+                        <div class="dose">5 g</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="supp-info-note">
+                    Take 30–60 min before training. Mix in water, juice, or shake.
+                  </div>
+                </div>
+              </div>
+
+              <!-- EVENING -->
+              <div class="supp-tl-row">
+                <div class="supp-time-col">
+                  <div class="supp-time-circle evening"><span class="mat">nightlight</span></div>
+                  <div class="supp-time-label">
+                    <div class="t">20:00</div>
+                    <div class="p">EVENING</div>
+                  </div>
+                </div>
+                <div class="supp-card-v2 evening">
+                  <div class="head">
+                    <span class="mat">nightlight</span>
+                    <span class="title">Evening</span>
+                    <span class="sep">·</span>
+                    <span class="context">Dinner</span>
+                    <span class="badge-status daily">DAILY</span>
+                  </div>
+                  <div class="supp-chips">
+                    <div class="supp-chip-v2 cazn">
+                      <div class="ico"><span class="mat">medication</span></div>
+                      <div class="meta">
+                        <div class="nm">Calcium-Magnesium-Zinc</div>
+                        <div class="dose">1 caplet</div>
+                      </div>
+                    </div>
+                    <div class="supp-chip-v2 omega">
+                      <div class="ico"><span class="mat">water_drop</span></div>
+                      <div class="meta">
+                        <div class="nm">Omega-3 (fish oil)</div>
+                        <div class="dose">1 softgel</div>
+                      </div>
+                    </div>
+                    <div class="supp-chip-v2 d3">
+                      <div class="ico"><span class="mat">wb_sunny</span></div>
+                      <div class="meta">
+                        <div class="nm">Vitamin D3</div>
+                        <div class="dose">1 softgel</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="supp-schedule-pill">
+                    Vitamin D3 on Tue &amp; Sat with dinner.
+                    <span class="tag">TUE · SAT</span>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- consistency banner -->
+            <div class="consistency-banner">
+              <div class="ic"><span class="mat">info</span></div>
+              <div class="copy">
+                <strong>Consistency &gt; Perfection.</strong> Supplements support your plan — nutrition and training build the results.
+              </div>
+            </div>
+          </div>
+
+          <!-- ─── RIGHT: rail -->
+          <div class="supp-rail">
+
+            <!-- Today's Overview -->
+            <div class="rail-card">
+              <div class="rc-head">
+                <span class="rc-title">Today's Overview</span>
+              </div>
+              <div class="today-ov-row ${dailyTaken === dailyTotal ? 'taken' : ''}">
+                <div class="today-ov-ic"><span class="mat sm">medication</span></div>
+                <div class="body">
+                  <div class="nm">Daily supplements</div>
+                  <div class="meta">${dailyTaken} / ${dailyTotal} taken</div>
+                </div>
+                <div class="today-ov-check ${dailyTaken === dailyTotal ? 'on' : ''}">
+                  <span class="mat">${dailyTaken === dailyTotal ? 'check' : 'schedule'}</span>
+                </div>
+              </div>
+              <div class="today-ov-row iron">
+                <div class="today-ov-ic"><span class="mat sm">water_drop</span></div>
+                <div class="body">
+                  <div class="nm">Iron window</div>
+                  <div class="meta">${isIronDay ? (ironTaken ? 'Taken' : 'Scheduled · 11:00') : 'Not today'}</div>
+                </div>
+                <div class="today-ov-check ${ironTaken ? 'on' : ''}">
+                  <span class="mat">${ironTaken ? 'check' : (isIronDay ? 'schedule' : 'remove')}</span>
+                </div>
+              </div>
+              <div class="today-ov-row hydra">
+                <div class="today-ov-ic"><span class="mat sm">water_full</span></div>
+                <div class="body">
+                  <div class="nm">Hydration target</div>
+                  <div class="meta">${hydraLiters} / ${D.targets.water}.0 L</div>
+                </div>
+                <div class="today-ov-check ${hydraDone ? 'on' : ''}">
+                  <span class="mat">${hydraDone ? 'check' : 'schedule'}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Key Supplements -->
+            <div class="rail-card">
+              <div class="rc-head">
+                <span class="rc-title">Key Supplements</span>
+              </div>
+              <div>
+                <div class="key-supp-row">
+                  <div class="key-supp-ic creatine"><span class="mat">bolt</span></div>
+                  <div>
+                    <div class="nm">Creatine Monohydrate</div>
+                    <div class="meta">5 g daily · Performance &amp; strength</div>
+                  </div>
+                </div>
+                <div class="key-supp-row">
+                  <div class="key-supp-ic omega"><span class="mat">water_drop</span></div>
+                  <div>
+                    <div class="nm">Omega-3 (Fish Oil)</div>
+                    <div class="meta">1 softgel daily · Heart &amp; joints</div>
+                  </div>
+                </div>
+                <div class="key-supp-row">
+                  <div class="key-supp-ic iron"><span class="mat">medication</span></div>
+                  <div>
+                    <div class="nm">Iron (Ferrous Sulfate)</div>
+                    <div class="meta">65 mg · Iron days only</div>
+                  </div>
+                </div>
+                <div class="key-supp-row">
+                  <div class="key-supp-ic d3"><span class="mat">wb_sunny</span></div>
+                  <div>
+                    <div class="nm">Vitamin D3</div>
+                    <div class="meta">1 softgel · Tue &amp; Sat</div>
+                  </div>
+                </div>
+                <div class="key-supp-row">
+                  <div class="key-supp-ic milga"><span class="mat">medication</span></div>
+                  <div>
+                    <div class="nm">Milga</div>
+                    <div class="meta">1 tab · Alt days (2 on / 1 off)</div>
+                  </div>
+                </div>
+                <div class="key-supp-row">
+                  <div class="key-supp-ic cazn"><span class="mat">medication</span></div>
+                  <div>
+                    <div class="nm">Ca-Mg-Zn</div>
+                    <div class="meta">1 caplet daily · Recovery &amp; sleep</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Avoid with Iron -->
+            <div class="avoid-iron">
+              <div class="rc-head">
+                <span class="mat sm">warning</span>
+                <span class="rc-title">Avoid with Iron</span>
+              </div>
+              <div class="tiles">
+                <div class="avoid-tile">
+                  <span class="em">☕</span>
+                  <div class="nm">Coffee</div>
+                </div>
+                <div class="avoid-tile">
+                  <span class="em">🍵</span>
+                  <div class="nm">Tea</div>
+                </div>
+                <div class="avoid-tile">
+                  <span class="em">🥛</span>
+                  <div class="nm">Dairy</div>
+                </div>
+                <div class="avoid-tile">
+                  <span class="em">💊</span>
+                  <div class="nm">Calcium</div>
+                </div>
+              </div>
+              <div class="footnote">
+                Take iron with vitamin C source and away from the above.
+              </div>
+            </div>
+
           </div>
         </div>
       `;
@@ -1488,6 +1751,8 @@
       if (a === 'open-training') go('training');
       if (a === 'open-nutrition') go('nutrition');
       if (a === 'log-weight') openWeightModal();
+      if (a === 'how-it-works') toast('Walkthrough coming soon — for now, follow the timeline top to bottom.', 'play_circle');
+      if (a === 'supp-safety') toast('See README · references/supplement_safety.md for full citations.', 'shield');
       return;
     }
 
