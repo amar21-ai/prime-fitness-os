@@ -1114,6 +1114,20 @@
                 </div>`).join('')}
             </div>
 
+            <!-- coffee timing callout -->
+            <div class="coffee-tip">
+              <div class="ic"><span class="mat">coffee</span></div>
+              <div class="body">
+                <div class="nm">Coffee &amp; tea window</div>
+                <div class="meta">
+                  ${isIronDay
+                    ? html`<strong>Iron day — skip morning coffee.</strong> Defer to <b>after 14:00</b> (≥ 3 h after the 11:00 iron dose). Coffee tannins drop iron absorption by 50–90 %.`
+                    : html`Drink coffee or tea around <b>09:30</b> — ~2 h after breakfast. Avoid pairing it with meals or the Ca-Mg-Zn dose (calcium + tannins block each other).`
+                  }
+                </div>
+              </div>
+            </div>
+
             <!-- vertical timeline -->
             <div class="supp-tl">
 

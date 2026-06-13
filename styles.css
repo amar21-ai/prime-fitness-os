@@ -3553,6 +3553,42 @@ input { font-family: inherit; }
   border-color: rgba(245,181,68,0.35);
 }
 
+.coffee-tip {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: linear-gradient(90deg, rgba(180, 130, 70, 0.10), rgba(180, 130, 70, 0.02));
+  border: 1px solid rgba(180, 130, 70, 0.30);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.coffee-tip .ic {
+  width: 34px; height: 34px;
+  flex-shrink: 0;
+  background: rgba(180, 130, 70, 0.18);
+  color: #c89a6a;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+}
+.coffee-tip .ic .mat { font-size: 19px; }
+.coffee-tip .nm {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text-0);
+  margin-bottom: 2px;
+}
+.coffee-tip .meta {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.coffee-tip .meta b, .coffee-tip .meta strong {
+  color: var(--text-0);
+  font-weight: 600;
+}
+
 .supp-chips {
   display: flex;
   flex-wrap: wrap;

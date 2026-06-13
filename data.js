@@ -46,13 +46,13 @@ window.PRIME = (function () {
   };
 
   const cycle = [
-    { day: 1, type: 'push',  name: 'Push',    title: 'Push Day',    calories: 2470, protein: 156, supps: ['iron', 'milga'],       muscles: ['Chest', 'Shoulders', 'Triceps'], icon: 'fitness_center'   },
-    { day: 2, type: 'pull',  name: 'Pull',    title: 'Pull Day',    calories: 2580, protein: 153, supps: ['d3'],                  muscles: ['Back', 'Biceps', 'Rear delts'],   icon: 'sports_gymnastics'   },
+    { day: 1, type: 'push',  name: 'Push',    title: 'Push Day',    calories: 2510, protein: 146, supps: ['iron', 'milga'],       muscles: ['Chest', 'Shoulders', 'Triceps'], icon: 'fitness_center'   },
+    { day: 2, type: 'pull',  name: 'Pull',    title: 'Pull Day',    calories: 2525, protein: 139, supps: ['d3'],                  muscles: ['Back', 'Biceps', 'Rear delts'],   icon: 'sports_gymnastics'   },
     { day: 3, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2570, protein: 152, supps: ['iron', 'milga'],       muscles: ['Recovery + walk'],                icon: 'self_improvement'   },
-    { day: 4, type: 'legs',  name: 'Legs',    title: 'Leg Day',     calories: 2710, protein: 164, supps: [],                     muscles: ['Quads', 'Hamstrings', 'Calves'],  icon: 'directions_walk'   },
+    { day: 4, type: 'legs',  name: 'Legs',    title: 'Leg Day',     calories: 2730, protein: 153, supps: [],                     muscles: ['Quads', 'Hamstrings', 'Calves'],  icon: 'directions_walk'   },
     { day: 5, type: 'upper', name: 'Upper',   title: 'Upper Day',   calories: 2550, protein: 138, supps: ['iron', 'milga', 'd3'], muscles: ['Arms', 'Chest', 'Shoulders'],     icon: 'accessibility_new'   },
-    { day: 6, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2400, protein: 159, supps: [],                     muscles: ['Recovery'],                       icon: 'self_improvement'   },
-    { day: 7, type: 'flex',  name: 'Flex',    title: 'Flex Day',    calories: 2800, protein: 157, supps: ['iron', 'milga'],       muscles: ['Free meal · own choice'],         icon: 'auto_awesome'   },
+    { day: 6, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2345, protein: 145, supps: [],                     muscles: ['Recovery'],                       icon: 'self_improvement'   },
+    { day: 7, type: 'flex',  name: 'Flex',    title: 'Flex Day',    calories: 2710, protein: 146, supps: ['iron', 'milga'],       muscles: ['Free meal · own choice'],         icon: 'auto_awesome'   },
   ];
 
   /* ───── Workouts (exercises per training type) */
@@ -143,9 +143,9 @@ window.PRIME = (function () {
           { em: '🌿', nm: 'Molokhia',         qty: '250 g' },
           { em: '🥗', nm: 'Salad + olive oil',qty: '200 g + 1 tbsp' },
         ] },
-      { type: 'preworkout', name: 'Pre-workout',       time: '16:30', calories: 380, protein: 28, tag: '+ CREATINE 5 g', foods: [
+      { type: 'preworkout', name: 'Pre-workout',       time: '16:30', calories: 420, protein: 18, tag: '+ CREATINE 5 g', foods: [
           { em: '🌾', nm: 'Oats',             qty: '40 g' },
-          { em: '🥛', nm: 'Whey scoop',       qty: '1' },
+          { em: '🥚', nm: 'Boiled eggs',      qty: '2' },
           { em: '🍌', nm: 'Banana',           qty: '1' },
           { em: '🍯', nm: 'Honey',            qty: '1 tsp' },
         ] },
@@ -157,9 +157,9 @@ window.PRIME = (function () {
         ] },
     ],
     2: [
-      { type: 'breakfast',  name: 'Breakfast', time: '07:30', calories: 700, protein: 45, foods: [
+      { type: 'breakfast',  name: 'Breakfast', time: '07:30', calories: 645, protein: 31, foods: [
           { em: '🌾', nm: 'Oats',         qty: '60 g' },
-          { em: '🥛', nm: 'Whey + milk',  qty: '1 scoop · 250 ml' },
+          { em: '🥚', nm: 'Boiled eggs',  qty: '3' },
           { em: '🥜', nm: 'Peanut butter',qty: '1 tbsp' },
           { em: '🍌', nm: 'Banana',       qty: '1' },
         ] },
@@ -222,9 +222,9 @@ window.PRIME = (function () {
           { em: '🌶️', nm: 'Bamya in tomato', qty: '250 g' },
           { em: '🥗', nm: 'Salad + olive oil', qty: '200 g + 1 tbsp' },
         ] },
-      { type: 'preworkout', name: 'Pre-workout (heavy)', time: '16:30', calories: 480, protein: 30, tag: '+ CREATINE 5 g', foods: [
+      { type: 'preworkout', name: 'Pre-workout (heavy)', time: '16:30', calories: 500, protein: 19, tag: '+ CREATINE 5 g', foods: [
           { em: '🌾', nm: 'Oats',           qty: '50 g' },
-          { em: '🥛', nm: 'Whey scoop',     qty: '1' },
+          { em: '🥚', nm: 'Boiled eggs',    qty: '2' },
           { em: '🍌', nm: 'Banana',         qty: '1' },
           { em: '🌰', nm: 'Dates',          qty: '3' },
         ] },
@@ -261,9 +261,9 @@ window.PRIME = (function () {
         ] },
     ],
     6: [
-      { type: 'breakfast',  name: 'Breakfast', time: '07:30', calories: 700, protein: 45, foods: [
+      { type: 'breakfast',  name: 'Breakfast', time: '07:30', calories: 645, protein: 31, foods: [
           { em: '🌾', nm: 'Oats',          qty: '60 g' },
-          { em: '🥛', nm: 'Milk + whey',   qty: '250 ml · 1 scoop' },
+          { em: '🥚', nm: 'Boiled eggs',   qty: '3' },
           { em: '🥜', nm: 'Peanut butter', qty: '1 tbsp' },
           { em: '🍌', nm: 'Banana',        qty: '1' },
         ] },
@@ -286,9 +286,9 @@ window.PRIME = (function () {
         ] },
     ],
     7: [
-      { type: 'breakfast',  name: 'Breakfast', time: '07:30', calories: 700, protein: 40, foods: [
+      { type: 'breakfast',  name: 'Breakfast', time: '07:30', calories: 610, protein: 29, foods: [
           { em: '🌾', nm: 'Oats',         qty: '50 g' },
-          { em: '🥛', nm: 'Whey + milk',  qty: '1 scoop · 250 ml' },
+          { em: '🥚', nm: 'Boiled eggs',  qty: '3' },
           { em: '🍌', nm: 'Banana',       qty: '1' },
           { em: '🥜', nm: 'Peanut butter',qty: '1 tbsp' },
         ] },
@@ -379,11 +379,11 @@ window.PRIME = (function () {
         { em: '🧈', nm: 'Ghee',           meta: '1 tbsp' },
         { em: '🌰', nm: 'Walnut',         meta: '20 g' },
       ] },
-    { group: 'dairy', label: 'Dairy & whey', qty: 'per 1 scoop whey (24 g)', items: [
-        { em: '🥛', nm: 'Whey scoop',     meta: '24 g protein' },
+    { group: 'dairy', label: 'Dairy & eggs', qty: 'per 24 g protein', items: [
+        { em: '🥚', nm: 'Whole eggs',     meta: '4 large' },
         { em: '🧀', nm: 'Cottage cheese', meta: '200 g' },
         { em: '🥣', nm: 'Labneh',         meta: '150 g' },
-        { em: '🥚', nm: 'Egg whites + yolk', meta: '4 + 1' },
+        { em: '🥛', nm: 'Milk',            meta: '600 ml' },
       ] },
   ];
 
