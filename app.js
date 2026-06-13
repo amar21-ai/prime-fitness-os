@@ -1081,7 +1081,7 @@
       const isD3Day = dayMeta.supps.includes('d3');
 
       const t = id => !!state.todos[`d${day}-${id}`];
-      const dailyIds = ['creatine', 'omega', 'cazn-1', 'cazn-2'];
+      const dailyIds = ['creatine', 'omega', 'cazn'];
       const dailyTaken = dailyIds.filter(t).length;
       const dailyTotal = dailyIds.length;
       const ironTaken = t('iron');
@@ -1117,7 +1117,8 @@
             <!-- vertical timeline -->
             <div class="supp-tl">
 
-              <!-- MORNING -->
+              ${isMilgaDay ? html`
+              <!-- MORNING (Milga days only) -->
               <div class="supp-tl-row">
                 <div class="supp-time-col">
                   <div class="supp-time-circle morning"><span class="mat">wb_sunny</span></div>
@@ -1132,35 +1133,26 @@
                     <span class="title">Morning</span>
                     <span class="sep">·</span>
                     <span class="context">Breakfast</span>
-                    <span class="badge-status daily">DAILY</span>
+                    <span class="badge-status milga">MILGA DAY</span>
                   </div>
                   <div class="supp-chips">
                     <div class="supp-chip-v2 milga">
                       <div class="ico"><span class="mat">medication</span></div>
                       <div class="meta">
-                        <div class="nm">Milga</div>
+                        <div class="nm">Milga Max</div>
                         <div class="dose">1 tab</div>
-                      </div>
-                    </div>
-                    <div class="supp-chip-v2 coffee">
-                      <div class="ico"><span class="mat">coffee</span></div>
-                      <div class="meta">
-                        <div class="nm">Coffee</div>
-                        <div class="dose">1 cup (if using)</div>
                       </div>
                     </div>
                   </div>
                   <div class="supp-info-note">
                     <strong>Milga:</strong> B-complex + Mg + CoQ10
-                    <span class="schedule-tag">ALT DAYS · 2 ON / 1 OFF</span>
-                  </div>
-                  <div class="supp-info-note" style="margin-top:6px;">
-                    Coffee / tea — OK now (no iron in this window)
+                    <span class="schedule-tag">ALT DAYS · 4 WK ON / 2 WK OFF</span>
                   </div>
                 </div>
-              </div>
+              </div>` : ''}
 
-              <!-- MIDDAY -->
+              ${isIronDay ? html`
+              <!-- MIDDAY (Iron days only) -->
               <div class="supp-tl-row">
                 <div class="supp-time-col">
                   <div class="supp-time-circle midday"><span class="mat">light_mode</span></div>
@@ -1175,7 +1167,7 @@
                     <span class="title">Midday</span>
                     <span class="sep">·</span>
                     <span class="context">Iron window</span>
-                    <span class="badge-status iron">IRON DAYS</span>
+                    <span class="badge-status iron">IRON DAY</span>
                   </div>
                   <div class="supp-chips">
                     <div class="supp-chip-v2 iron">
@@ -1194,11 +1186,11 @@
                     </div>
                   </div>
                   <div class="supp-warn-inline">
-                    <div class="copy">Take with fruit only. <strong>NO dairy, coffee, tea, or calcium</strong> around this window.</div>
+                    <div class="copy">Take with a <strong>250 ml glass of fresh orange juice</strong>. NO dairy, coffee, tea, or calcium 2 h either side.</div>
                     <button class="more" data-action="supp-safety">Learn more</button>
                   </div>
                 </div>
-              </div>
+              </div>` : ''}
 
               <!-- PRE-WORKOUT -->
               <div class="supp-tl-row">
@@ -1252,7 +1244,7 @@
                       <div class="ico"><span class="mat">medication</span></div>
                       <div class="meta">
                         <div class="nm">Calcium-Magnesium-Zinc</div>
-                        <div class="dose">1 caplet</div>
+                        <div class="dose">2 caplets</div>
                       </div>
                     </div>
                     <div class="supp-chip-v2 omega">
@@ -1262,18 +1254,19 @@
                         <div class="dose">1 softgel</div>
                       </div>
                     </div>
+                    ${isD3Day ? html`
                     <div class="supp-chip-v2 d3">
                       <div class="ico"><span class="mat">wb_sunny</span></div>
                       <div class="meta">
-                        <div class="nm">Vitamin D3</div>
+                        <div class="nm">Vitamin D3 5000 IU</div>
                         <div class="dose">1 softgel</div>
                       </div>
-                    </div>
+                    </div>` : ''}
                   </div>
-                  <div class="supp-schedule-pill">
-                    Vitamin D3 on Tue &amp; Sat with dinner.
-                    <span class="tag">TUE · SAT</span>
-                  </div>
+                  ${isD3Day
+                    ? html`<div class="supp-schedule-pill">Vitamin D3 today — sublingual after a fatty meal. <span class="tag">D3 DAY</span></div>`
+                    : html`<div class="supp-info-note" style="margin-top:6px;">Vitamin D3 5 000 IU — 2 × per week only (not today)</div>`
+                  }
                 </div>
               </div>
 
@@ -1358,22 +1351,22 @@
                 <div class="key-supp-row">
                   <div class="key-supp-ic d3"><span class="mat">wb_sunny</span></div>
                   <div>
-                    <div class="nm">Vitamin D3</div>
-                    <div class="meta">1 softgel · Tue &amp; Sat</div>
+                    <div class="nm">Vitamin D3 5000 IU</div>
+                    <div class="meta">2 × per week (D3 days)</div>
                   </div>
                 </div>
                 <div class="key-supp-row">
                   <div class="key-supp-ic milga"><span class="mat">medication</span></div>
                   <div>
-                    <div class="nm">Milga</div>
-                    <div class="meta">1 tab · Alt days (2 on / 1 off)</div>
+                    <div class="nm">Milga Max</div>
+                    <div class="meta">1 tab · Alt days · 4 wk on / 2 wk off</div>
                   </div>
                 </div>
                 <div class="key-supp-row">
                   <div class="key-supp-ic cazn"><span class="mat">medication</span></div>
                   <div>
                     <div class="nm">Ca-Mg-Zn</div>
-                    <div class="meta">1 caplet daily · Recovery &amp; sleep</div>
+                    <div class="meta">2 caplets daily with dinner · Recovery</div>
                   </div>
                 </div>
               </div>
@@ -1824,26 +1817,23 @@
       { id: 'water-1', label: 'Drink 1 L water by lunch',     sub: '~ 13:00',                      badge: { txt: 'HYDRATE', cls: '' } },
       { id: 'water-2', label: 'Hit 3 L water total',          sub: 'before bed',                   badge: { txt: 'HYDRATE', cls: '' } },
     ];
-    if (day.supps.includes('iron')) list.push({ id: 'iron', label: 'Iron 65 mg + Vit C', sub: '11:00 · no dairy / coffee / tea around it', badge: { txt: 'IRON', cls: 'iron' } });
+    if (day.supps.includes('iron')) list.push({ id: 'iron', label: 'Iron 65 mg + Vit C', sub: '11:00 · with orange juice · no dairy / coffee / tea 2 h either side', badge: { txt: 'IRON', cls: 'iron' } });
     if (day.supps.includes('milga')) list.push({ id: 'milga', label: 'Milga Max 1 tab', sub: '07:30 · with breakfast', badge: { txt: 'MILGA', cls: 'milga' } });
     if (day.supps.includes('d3')) list.push({ id: 'd3', label: 'Vitamin D3 5 000 IU', sub: '20:00 · sublingual after fat', badge: { txt: 'D3', cls: 'd3' } });
     list.push({ id: 'creatine', label: 'Creatine 5 g', sub: 'any time', badge: { txt: 'CREATINE', cls: 'create' } });
     list.push({ id: 'omega', label: 'Omega-3 1–2 g', sub: '20:00 · with dinner', badge: { txt: 'OMEGA-3', cls: 'omega' } });
-    list.push({ id: 'cazn-1', label: 'CaMgZn caplet · lunch', sub: '13:00', badge: { txt: '', cls: 'rest' } });
-    list.push({ id: 'cazn-2', label: 'CaMgZn caplet · dinner', sub: '20:00', badge: { txt: '', cls: 'rest' } });
+    list.push({ id: 'cazn', label: 'Ca-Mg-Zn · 2 caplets', sub: '20:00 · with dinner', badge: { txt: '', cls: 'rest' } });
     if (day.type !== 'rest' && day.type !== 'flex') list.push({ id: 'workout', label: `Complete ${day.title}`, sub: 'log all sets in Training', badge: { txt: 'TRAIN', cls: 'train' } });
     return list;
   }
 
   function todaySupps() {
     const day = trainTypeOf(state.todayDay);
-    const supps = [
-      { time: '07:30 — morning', name: day.supps.includes('milga') ? 'Milga Max' : 'Coffee or tea (no iron now)', dose: day.supps.includes('milga') ? '1 tab' : '—' },
-    ];
+    const supps = [];
+    if (day.supps.includes('milga')) supps.push({ time: '07:30 — morning', name: 'Milga Max', dose: '1 tab' });
     if (day.supps.includes('iron')) supps.push({ time: '11:00 — midday', name: 'Iron 65 mg + Vit C 500 mg', dose: '65 mg + 500 mg' });
-    supps.push({ time: '13:00 — lunch', name: 'Cal-Mg-Zn-D3 caplet', dose: '1 caplet' });
     supps.push({ time: '16:30 — pre-workout', name: 'Creatine monohydrate', dose: '5 g' });
-    supps.push({ time: '20:00 — dinner', name: 'Cal-Mg-Zn-D3 + Omega-3', dose: '1 caplet + 1–2 g' });
+    supps.push({ time: '20:00 — dinner', name: 'Cal-Mg-Zn + Omega-3', dose: '2 caplets + 1–2 g' });
     if (day.supps.includes('d3')) supps.push({ time: '20:00 — dinner', name: 'Vitamin D3', dose: '5 000 IU' });
     return supps;
   }

@@ -3547,6 +3547,11 @@ input { font-family: inherit; }
   background: rgba(179,136,255,0.10);
   border-color: rgba(179,136,255,0.35);
 }
+.supp-card-v2 .head .badge-status.milga {
+  color: #F5B544;
+  background: rgba(245,181,68,0.10);
+  border-color: rgba(245,181,68,0.35);
+}
 
 .supp-chips {
   display: flex;

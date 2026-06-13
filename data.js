@@ -46,13 +46,13 @@ window.PRIME = (function () {
   };
 
   const cycle = [
-    { day: 1, type: 'push',  name: 'Push',    title: 'Push Day',    calories: 2920, protein: 188, supps: ['iron', 'milga'], muscles: ['Chest', 'Shoulders', 'Triceps'], icon: 'fitness_center'   },
-    { day: 2, type: 'pull',  name: 'Pull',    title: 'Pull Day',    calories: 2930, protein: 185, supps: ['d3'],            muscles: ['Back', 'Biceps', 'Rear delts'],   icon: 'sports_gymnastics'   },
-    { day: 3, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2740, protein: 155, supps: ['iron', 'milga'], muscles: ['Recovery + walk'],                icon: 'self_improvement'   },
-    { day: 4, type: 'legs',  name: 'Legs',    title: 'Leg Day',     calories: 3060, protein: 196, supps: [],                muscles: ['Quads', 'Hamstrings', 'Calves'],  icon: 'directions_walk'   },
-    { day: 5, type: 'upper', name: 'Upper',   title: 'Upper Day',   calories: 3060, protein: 177, supps: ['iron', 'milga', 'd3'], muscles: ['Arms', 'Chest', 'Shoulders'], icon: 'accessibility_new'   },
-    { day: 6, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2400, protein: 159, supps: [],                muscles: ['Recovery'],                       icon: 'self_improvement'   },
-    { day: 7, type: 'flex',  name: 'Flex',    title: 'Flex Day',    calories: 2800, protein: 170, supps: [],                muscles: ['Free meal · own choice'],         icon: 'auto_awesome'   },
+    { day: 1, type: 'push',  name: 'Push',    title: 'Push Day',    calories: 2470, protein: 156, supps: ['iron', 'milga'],       muscles: ['Chest', 'Shoulders', 'Triceps'], icon: 'fitness_center'   },
+    { day: 2, type: 'pull',  name: 'Pull',    title: 'Pull Day',    calories: 2580, protein: 153, supps: ['d3'],                  muscles: ['Back', 'Biceps', 'Rear delts'],   icon: 'sports_gymnastics'   },
+    { day: 3, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2570, protein: 152, supps: ['iron', 'milga'],       muscles: ['Recovery + walk'],                icon: 'self_improvement'   },
+    { day: 4, type: 'legs',  name: 'Legs',    title: 'Leg Day',     calories: 2710, protein: 164, supps: [],                     muscles: ['Quads', 'Hamstrings', 'Calves'],  icon: 'directions_walk'   },
+    { day: 5, type: 'upper', name: 'Upper',   title: 'Upper Day',   calories: 2550, protein: 138, supps: ['iron', 'milga', 'd3'], muscles: ['Arms', 'Chest', 'Shoulders'],     icon: 'accessibility_new'   },
+    { day: 6, type: 'rest',  name: 'Rest',    title: 'Rest Day',    calories: 2400, protein: 159, supps: [],                     muscles: ['Recovery'],                       icon: 'self_improvement'   },
+    { day: 7, type: 'flex',  name: 'Flex',    title: 'Flex Day',    calories: 2800, protein: 157, supps: ['iron', 'milga'],       muscles: ['Free meal · own choice'],         icon: 'auto_awesome'   },
   ];
 
   /* ───── Workouts (exercises per training type) */
@@ -137,10 +137,6 @@ window.PRIME = (function () {
           { em: '🥗', nm: 'Tomato-cucumber salad', qty: '200 g' },
           { em: '🍌', nm: 'Banana',           qty: '1' },
         ], notes: 'Skip dairy this morning — iron tablet later requires a 2 h window.' },
-      { type: 'snack',      name: 'Mid-morning snack', time: '11:00', calories: 160, protein: 2,  tag: '+ IRON · Vit C', foods: [
-          { em: '🍊', nm: 'Orange',           qty: '1 large' },
-          { em: '🍎', nm: 'Apple',            qty: '1 medium' },
-        ], notes: 'Take iron 65 mg + Vit C 500 mg with these fruits.' },
       { type: 'lunch',      name: 'Lunch',             time: '13:00', calories: 770, protein: 50, foods: [
           { em: '🍗', nm: 'Chicken breast',   qty: '180 g' },
           { em: '🍚', nm: 'White rice',       qty: '200 g' },
@@ -152,10 +148,6 @@ window.PRIME = (function () {
           { em: '🥛', nm: 'Whey scoop',       qty: '1' },
           { em: '🍌', nm: 'Banana',           qty: '1' },
           { em: '🍯', nm: 'Honey',            qty: '1 tsp' },
-        ] },
-      { type: 'postworkout',name: 'Post-workout',      time: '18:30', calories: 290, protein: 30, foods: [
-          { em: '🥛', nm: 'Whey + milk',      qty: '1 scoop · 250 ml' },
-          { em: '🌰', nm: 'Dates',            qty: '3' },
         ] },
       { type: 'dinner',     name: 'Dinner',            time: '20:00', calories: 600, protein: 42, tag: '+ CaMgZn · Omega-3', foods: [
           { em: '🐟', nm: 'Grilled tilapia',  qty: '200 g' },
@@ -183,10 +175,6 @@ window.PRIME = (function () {
           { em: '🍯', nm: 'Honey',         qty: '1 tsp' },
           { em: '🍎', nm: 'Apple',         qty: '1' },
         ] },
-      { type: 'postworkout',name: 'Post-workout', time: '18:30', calories: 350, protein: 32, foods: [
-          { em: '🥛', nm: 'Whey + milk',   qty: '1 scoop · 250 ml' },
-          { em: '🍌', nm: 'Banana',        qty: '1' },
-        ] },
       { type: 'dinner',     name: 'Dinner',    time: '20:00', calories: 700, protein: 45, tag: '+ D3 · CaMgZn · Omega-3', foods: [
           { em: '🍗', nm: 'Chicken thigh',  qty: '180 g' },
           { em: '🍚', nm: 'Basmati rice',   qty: '200 g' },
@@ -200,10 +188,6 @@ window.PRIME = (function () {
           { em: '🫘', nm: 'Foul medames',   qty: '1 cup' },
           { em: '🫓', nm: 'Baladi bread',   qty: '90 g' },
           { em: '🥗', nm: 'Salad',          qty: '200 g' },
-        ] },
-      { type: 'snack',      name: 'Mid-morning',time: '11:00', calories: 170, protein: 3, tag: '+ IRON · Vit C', foods: [
-          { em: '🍊', nm: 'Orange',         qty: '1' },
-          { em: '🍇', nm: 'Pomegranate / guava', qty: '1 / 2' },
         ] },
       { type: 'lunch',      name: 'Lunch',     time: '13:00', calories: 750, protein: 45, foods: [
           { em: '🐟', nm: 'Canned tuna',     qty: '140 g drained' },
@@ -244,10 +228,6 @@ window.PRIME = (function () {
           { em: '🍌', nm: 'Banana',         qty: '1' },
           { em: '🌰', nm: 'Dates',          qty: '3' },
         ] },
-      { type: 'postworkout',name: 'Post-workout', time: '18:30', calories: 350, protein: 32, foods: [
-          { em: '🥛', nm: 'Whey + milk',    qty: '1 scoop · 250 ml' },
-          { em: '🍌', nm: 'Banana',         qty: '1' },
-        ] },
       { type: 'dinner',     name: 'Dinner',    time: '20:00', calories: 600, protein: 42, tag: '+ CaMgZn · Omega-3', foods: [
           { em: '🐟', nm: 'Grilled fish',   qty: '200 g' },
           { em: '🍠', nm: 'Sweet potato',   qty: '200 g' },
@@ -262,11 +242,6 @@ window.PRIME = (function () {
           { em: '🫓', nm: 'Baladi bread',  qty: '90 g' },
           { em: '🍌', nm: 'Banana',        qty: '1' },
         ] },
-      { type: 'snack',      name: 'Mid-morning', time: '11:00', calories: 220, protein: 9, tag: '+ IRON · Vit C', foods: [
-          { em: '🍊', nm: 'Orange',        qty: '1' },
-          { em: '🍎', nm: 'Apple',         qty: '1' },
-          { em: '🥚', nm: 'Boiled egg',    qty: '1' },
-        ] },
       { type: 'lunch',      name: 'Lunch',     time: '13:00', calories: 760, protein: 50, foods: [
           { em: '🍗', nm: 'Chicken shawarma-style', qty: '180 g' },
           { em: '🌾', nm: 'Bulgur',        qty: '200 g' },
@@ -278,10 +253,6 @@ window.PRIME = (function () {
           { em: '🥜', nm: 'Peanut butter', qty: '1 tbsp' },
           { em: '🍌', nm: 'Banana',        qty: '1' },
           { em: '🍯', nm: 'Honey',         qty: '1 tsp' },
-        ] },
-      { type: 'postworkout',name: 'Post-workout', time: '18:30', calories: 290, protein: 30, foods: [
-          { em: '🥛', nm: 'Whey + milk',   qty: '1 scoop · 250 ml' },
-          { em: '🌰', nm: 'Dates',         qty: '3' },
         ] },
       { type: 'dinner',     name: 'Dinner',    time: '20:00', calories: 700, protein: 42, tag: '+ D3 · CaMgZn · Omega-3', foods: [
           { em: '🥩', nm: 'Beef',          qty: '150 g' },
@@ -346,21 +317,15 @@ window.PRIME = (function () {
       ], note: 'Cycle Milga: 4 weeks on, 2 weeks off. Long-term daily use risks B6 nerve toxicity.' },
     { time: '11:00', when: 'midday', name: 'Midday window · iron-day only', items: [
         { nm: 'Iron 65 mg (ferrous sulfate)', dose: '65 mg', tag: 'iron', every: 'alternate days · pending ferritin test' },
-        { nm: 'Vitamin C 500 mg — boosts iron absorption 2–4×', dose: '500 mg', tag: 'create', every: 'with iron' },
-      ], note: 'Take with fruit only — NO dairy, coffee, tea, or calcium supplement.' },
-    { time: '13:00', when: 'lunch', name: 'Lunch', items: [
-        { nm: 'Cal-Mg-Zn-D3 caplet — 333 mg Ca · 133 mg Mg · 5 mg Zn', dose: '1 caplet', tag: 'rest', every: 'daily' },
-      ], note: 'Skip the lunch caplet on Milga days — avoids the Mg stacking issue.' },
+        { nm: 'Vitamin C 500 mg — boosts iron absorption 2–4×', dose: '500 mg', tag: 'iron', every: 'with iron' },
+      ], note: 'Take with a glass of fresh orange juice (250 ml). NO dairy, coffee, tea, or calcium for 2 hours either side.' },
     { time: '16:30', when: 'preworkout', name: 'Pre-workout', items: [
         { nm: 'Creatine monohydrate · Creapure', dose: '5 g', tag: 'create', every: 'every day' },
       ], note: 'Daily, any time. Mix in water, juice, or shake.' },
-    { time: '18:30', when: 'postworkout', name: 'Post-workout', items: [
-        { nm: 'Whey protein — only if dinner is > 1 h away', dose: '~ 24 g', tag: 'rest', every: 'as needed' },
-      ] },
     { time: '20:00', when: 'evening', name: 'Evening stack · dinner', items: [
-        { nm: 'Cal-Mg-Zn-D3 caplet — same as lunch', dose: '1 caplet', tag: 'rest', every: 'daily' },
+        { nm: 'Cal-Mg-Zn-D3 — 666 mg Ca · 266 mg Mg · 10 mg Zn', dose: '2 caplets', tag: 'rest', every: 'daily' },
         { nm: 'Omega-3 — with fatty meal', dose: '1–2 g EPA + DHA', tag: 'omega', every: 'daily' },
-        { nm: 'Vitamin D3 5 000 IU — sublingual after fat', dose: 'Tue + Sat only', tag: 'd3', every: '2 × per week' },
+        { nm: 'Vitamin D3 5 000 IU — sublingual after fat', dose: 'D3 days only', tag: 'd3', every: '2 × per week' },
       ], note: 'Mg supports sleep · D3 absorbs better with dietary fat.' },
   ];
 
