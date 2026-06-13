@@ -1,0 +1,26 @@
+# OS junk
+.DS_Store
+Thumbs.db
+ehthumbs.db
+
+# editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# logs
+*.log
+npm-debug.log*
+
+# build / deps (in case we ever add them)
+node_modules/
+dist/
+build/
+.vercel/
+
+# local env
+.env
+.env.local
+.env.*.local
