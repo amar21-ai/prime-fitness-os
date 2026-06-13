@@ -1291,99 +1291,314 @@
       `;
     },
 
-    /* ──────────────────────────────────────── PROGRESS */
+    /* ──────────────────────────────────────── PROGRESS v2 */
     progress() {
-      const log = state.weightLog.length ? state.weightLog : seedWeightLog();
-      const prog = weightProgress();
+      const log = state.weightLog;
+      const sorted = [...log].sort((a, b) => a.week - b.week);
+      const start = D.client.weight;
+      const target = D.client.targetWeight;
+      const totalKg = target - start;
+      const latest = sorted.filter(e => e.weight).slice(-1)[0];
+      const current = latest ? +latest.weight : start;
+      const prev = sorted.filter(e => e.weight).slice(-2)[0];
+      const lastDelta = prev && latest ? (+latest.weight - +prev.weight) : null;
+
+      // gain rate over logged weeks
+      let gainRate = null;
+      const withW = sorted.filter(e => e.weight);
+      if (withW.length >= 2) {
+        const first = withW[0], last = withW[withW.length - 1];
+        const span = last.week - first.week;
+        if (span > 0) gainRate = ((+last.weight - +first.weight) / span);
+      }
+
+      // estimated completion (use real rate if available, else plan target rate)
+      const planRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
+      const effectiveRate = (gainRate && gainRate > 0) ? gainRate : planRate;
+      const remainingKg = Math.max(0, target - current);
+      const estWeeks = effectiveRate > 0 ? Math.ceil(remainingKg / effectiveRate) : null;
+      const estDate = new Date();
+      estDate.setDate(estDate.getDate() + (estWeeks || 0) * 7);
+      const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      const estStr = estWeeks != null ? `${MON[estDate.getMonth()]} ${estDate.getDate()}, ${estDate.getFullYear()}` : '—';
+
+      const doneKg = Math.max(0, current - start);
+      const pct = totalKg > 0 ? Math.min(100, (doneKg / totalKg) * 100) : 0;
+
+      // status interpretation
+      const status = (() => {
+        if (!withW.length)        return { tone: 'neu',  kicker: 'Ready to begin', msg: 'Log your first weigh-in to start tracking.', praise: null };
+        if (gainRate == null)     return { tone: 'neu',  kicker: 'Building data', msg: 'Log a second week to compute your gain rate.', praise: null };
+        if (gainRate < 0.10)      return { tone: 'slow', kicker: 'Below target rate', msg: 'Add 200 kcal — see the adjustment guide below.', praise: null };
+        if (gainRate <= 0.40)     return { tone: 'ok',   kicker: "You're on track!", msg: "Keep going — you're building consistency and results.", praise: "You're in the optimal gain range." };
+        if (gainRate <= 0.50)     return { tone: 'ok',   kicker: 'Slightly above target', msg: 'Acceptable for a beginner. Hold for another week.', praise: null };
+        return                             { tone: 'warn', kicker: 'Gaining too fast', msg: 'Remove 200 kcal — see the adjustment guide below.', praise: null };
+      })();
+
+      // KPI delta strings
+      const currentDelta = lastDelta != null
+        ? `${lastDelta > 0 ? '↑' : '↓'} ${Math.abs(lastDelta).toFixed(1)} kg vs last week`
+        : 'no comparison yet';
+      const gainRateText = gainRate != null ? gainRate.toFixed(2) : '—';
+      const gainRateMeta = gainRate == null ? 'log 2 weeks' :
+        gainRate < 0.10 ? 'Below target' :
+        gainRate <= 0.40 ? 'On track' :
+        gainRate <= 0.50 ? 'Slightly above' : 'Too fast';
+      const gainRateClass = gainRate == null ? '' :
+        gainRate >= 0.10 && gainRate <= 0.40 ? 'accent' :
+        gainRate < 0.10 ? 'neg' : 'pos';
+
+      // build 8-week grid with derived data
+      const startDate = new Date(D.client.startDate);
+      const totalWeeks = D.status.totalWeeks;
+      const weeks = Array.from({length: 8}, (_, i) => {
+        const wkNum = i + 1;
+        const d = new Date(startDate);
+        d.setDate(d.getDate() + (wkNum - 1) * 7);
+        const dateStr = `${MON[d.getMonth()]} ${d.getDate()}`;
+        const entry = log.find(e => e.week === wkNum);
+        const prevEntry = log.find(e => e.week === wkNum - 1);
+        const delta = (entry && prevEntry && entry.weight && prevEntry.weight)
+          ? (+entry.weight - +prevEntry.weight) : null;
+        return { wkNum, dateStr, entry, delta };
+      });
+      const nextWeek = (withW.length || 0) + 1;
+
+      // Insights
+      const checkPct = todoCompliance();
+      const totalCups = Object.values(state.hydration).reduce((s, c) => s + c, 0);
+      const hydraDaysHit = Object.values(state.hydration).filter(c => c >= 6).length;
+
+      const insights = [];
+      if (withW.length) {
+        if (gainRate != null && gainRate >= 0.25 && gainRate <= 0.40) {
+          insights.push({ tone: 'ok',   icon: 'verified',     ttl: 'On track',          desc: 'Your weekly gain rate is perfect.' });
+        } else if (gainRate != null && gainRate < 0.25) {
+          insights.push({ tone: 'warn', icon: 'trending_down',ttl: 'Below target',      desc: `Average ${gainRate.toFixed(2)} kg/wk vs 0.25–0.4 target.` });
+        } else if (gainRate != null) {
+          insights.push({ tone: 'warn', icon: 'trending_up',  ttl: 'Above target',      desc: `Average ${gainRate.toFixed(2)} kg/wk — consider reducing intake.` });
+        }
+      } else {
+        insights.push({ tone: 'info', icon: 'info', ttl: 'Ready to begin', desc: 'Log your first weight to populate insights.' });
+      }
+      insights.push({ tone: 'info', icon: 'water_drop', ttl: 'Hydration', desc: hydraDaysHit ? `Hit 3 L on ${hydraDaysHit} day${hydraDaysHit>1?'s':''}.` : 'No water logged yet this week.' });
+      insights.push({ tone: 'good', icon: 'fact_check', ttl: 'Daily checklist', desc: checkPct ? `${checkPct}% complete today.` : 'Tick today\'s items on Overview.' });
+      insights.push({ tone: 'info', icon: 'flag',       ttl: 'Projected goal date', desc: estStr });
 
       return html`
-        <div class="row-2 fade-in">
-          <div class="chart-card">
-            <div class="head" style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
-              <span class="mat" style="color:var(--accent)">monitoring</span>
-              <div>
-                <h3 style="font-family:var(--f-display); font-weight:700; font-size:16px; margin:0; color:var(--text-0);">Weight trend · 8 weeks</h3>
-                <div style="font-size:12px; color:var(--text-3); margin-top:2px;">Target rate: 0.25–0.4 kg / week</div>
+        <div class="prog-layout fade-in">
+
+          <!-- HEAD -->
+          <div class="prog-head">
+            <div>
+              <h1>Your Progress</h1>
+              <div class="sub">Track your journey. Stay consistent. Get results.</div>
+            </div>
+            <div class="actions">
+              <span class="prog-pill"><span class="mat">date_range</span> 8 Weeks</span>
+              <button class="prog-pill" data-action="export-progress"><span class="mat">file_download</span> Export</button>
+            </div>
+          </div>
+
+          <!-- KPI ROW -->
+          <div class="prog-kpi-row">
+            <div class="prog-kpi">
+              <div class="ic"><span class="mat">monitor_weight</span></div>
+              <div class="body">
+                <div class="lbl">Current weight</div>
+                <div class="val">${current.toFixed(1)}<span class="u">kg</span></div>
+                <div class="meta ${lastDelta == null ? '' : (lastDelta < 0 ? 'neg' : 'pos')}">${esc(currentDelta)}</div>
               </div>
-              <div style="margin-left:auto; display:flex; gap:6px;">
-                <span class="badge" style="background:rgba(52,211,153,0.14); color:var(--green);">${prog.current} kg now</span>
-                <span class="badge" style="background:rgba(255,84,54,0.14); color:var(--accent);">${prog.target} kg goal</span>
+            </div>
+            <div class="prog-kpi">
+              <div class="ic"><span class="mat">target</span></div>
+              <div class="body">
+                <div class="lbl">Target weight</div>
+                <div class="val">${target.toFixed(1)}<span class="u">kg</span></div>
+                <div class="meta">Goal weight</div>
               </div>
             </div>
-            ${weightChartSVG(log)}
-          </div>
-
-          <div class="chart-card">
-            <div class="head" style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
-              <span class="mat" style="color:var(--accent)">edit_note</span>
-              <h3 style="font-family:var(--f-display); font-weight:700; font-size:16px; margin:0; color:var(--text-0);">Weekly log</h3>
-              <button class="btn ghost" style="margin-left:auto;" data-action="log-weight"><span class="mat sm">add</span> Log weight</button>
+            <div class="prog-kpi">
+              <div class="ic"><span class="mat">trending_up</span></div>
+              <div class="body">
+                <div class="lbl">Weekly gain rate</div>
+                <div class="val">${gainRateText}${gainRate != null ? '<span class="u">kg / wk</span>' : ''}</div>
+                <div class="meta ${gainRateClass}">${esc(gainRateMeta)}</div>
+              </div>
             </div>
-            <div class="weight-log-table">
-              <div class="hd">WK</div>
-              <div class="hd">DATE</div>
-              <div class="hd">WEIGHT (KG)</div>
-              <div class="hd col-note">NOTE</div>
-              ${Array.from({length: 8}, (_, i) => i + 1).map(wk => {
-                const entry = log.find(e => e.week === wk) || {};
-                return html`
-                  <div class="cl wno">${String(wk).padStart(2,'0')}</div>
-                  <div class="cl"><input type="date" data-log="${wk}-date" value="${esc(entry.date || '')}"></div>
-                  <div class="cl"><input type="number" step="0.1" data-log="${wk}-weight" value="${esc(entry.weight || '')}" placeholder="0.0"></div>
-                  <div class="cl col-note"><input type="text" data-log="${wk}-note" value="${esc(entry.note || '')}" placeholder="—"></div>
-                `;
-              }).join('')}
+            <div class="prog-kpi">
+              <div class="ic"><span class="mat">event</span></div>
+              <div class="body">
+                <div class="lbl">Est. completion</div>
+                <div class="val">${estWeeks != null ? estWeeks : '—'}${estWeeks != null ? '<span class="u">weeks</span>' : ''}</div>
+                <div class="meta">${esc(estStr)}</div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="section-head"><h2>Adjustment guide</h2><span class="sub">After 2 weeks of data</span></div>
-        <div class="decision-grid fade-in">
-          <div class="decision slow">
-            <div class="ic"><span class="mat sm">trending_down</span></div>
-            <div class="when">IF YOU GAIN</div>
-            <div class="rate">&lt; 0.1 kg / wk</div>
-            <div class="arrow">↓</div>
-            <div class="act">+ 200 kcal</div>
-            <div class="note">Add a banana + 1 tbsp olive oil.</div>
-          </div>
-          <div class="decision ok">
-            <div class="ic"><span class="mat sm">check_circle</span></div>
-            <div class="when">IF YOU GAIN</div>
-            <div class="rate">0.25–0.4 kg / wk</div>
-            <div class="arrow">↓</div>
-            <div class="act">Hold steady</div>
-            <div class="note">Perfect. Repeat the same week.</div>
-          </div>
-          <div class="decision fast">
-            <div class="ic"><span class="mat sm">trending_up</span></div>
-            <div class="when">IF YOU GAIN</div>
-            <div class="rate">&gt; 0.5 kg / wk</div>
-            <div class="arrow">↓</div>
-            <div class="act">− 200 kcal</div>
-            <div class="note">Cut a half-serving of rice or PB.</div>
-          </div>
-        </div>
+          <!-- MAIN ROW: chart + goal radial -->
+          <div class="prog-main-row">
 
-        <div class="section-head"><h2>Compliance metrics</h2><span class="sub">Auto-tracked from your check-ins · empty until you start logging</span></div>
-        ${(() => {
-          const p = partials();
-          const exDone = exDoneCount();
-          const exTotal = exTotalCount();
-          const gain = weeklyGain();
-          const compliance = todoCompliance();
-          const projected = gain && gain > 0 ? Math.ceil((D.client.targetWeight - D.client.weight) / gain) : null;
-          return html`<div class="kpi-grid">
-            ${p.kpi({ icon:'percent', label:'Plan adherence', value:'—', unit:'%', sub:'requires daily logs' })}
-            ${p.kpi({ tone:'gn', icon:'egg', label:'Protein consistency', value:'—', unit:'%', sub:'log meals to track' })}
-            ${p.kpi({ tone:'bl', icon:'fitness_center', label:'Exercises completed', value:`${exDone} / ${exTotal}`, unit:'', progress: exTotal ? (exDone/exTotal)*100 : 0 })}
-            ${p.kpi({ tone:'cy', icon:'water_drop', label:'Daily checklist', value:`${compliance}`, unit:'%', progress: compliance })}
-            ${p.kpi({ tone:'vi', icon:'medication', label:'Supplement compliance', value:'—', unit:'%', sub:'log daily intake' })}
-            ${p.kpi({ tone:'am', icon:'event', label:'Weeks logged', value:`${state.weightLog.length}`, unit:'', sub:`of ${D.status.totalWeeks}` })}
-            ${p.kpi({ tone:'gn', icon:'monitor_weight', label:'Avg weekly gain', value: gain != null ? `${gain}` : '—', unit: gain != null ? 'kg' : '', sub:'target 0.25–0.4' })}
-            ${p.kpi({ tone:'rd', icon:'flag', label:'Projected finish', value: projected ? `Wk ${projected}` : '—', unit:'', sub: projected ? 'on current pace' : 'log 2+ weights' })}
-          </div>`;
-        })()}
+            <div class="prog-chart">
+              <div class="head">
+                <h3>Weight Trend</h3>
+                <span class="unit-picker">kg <span class="mat sm">expand_more</span></span>
+              </div>
+              <div class="legend">
+                <span class="item"><span class="swatch"></span> Actual</span>
+                <span class="item"><span class="swatch trend"></span> Trend</span>
+                <span class="item"><span class="swatch goal"></span> Goal</span>
+              </div>
+              ${progressChartSVG()}
+            </div>
+
+            <div class="prog-goal-card">
+              <h3>Goal Progress</h3>
+              <div class="top-row">
+                <div class="prog-radial">
+                  <svg viewBox="0 0 120 120">
+                    <defs>
+                      <linearGradient id="progGoalGrad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#CBFF4D"/>
+                        <stop offset="100%" stop-color="#A9E22E"/>
+                      </linearGradient>
+                    </defs>
+                    <circle class="track" cx="60" cy="60" r="50"/>
+                    <circle class="arc" cx="60" cy="60" r="50"
+                      stroke-dasharray="${(2*Math.PI*50).toFixed(2)}"
+                      stroke-dashoffset="${((2*Math.PI*50) * (1 - pct/100)).toFixed(2)}"/>
+                  </svg>
+                  <div class="inner">
+                    <div class="pct">${pct.toFixed(0)}<span class="sm">%</span></div>
+                    <div class="pct-lbl">of goal</div>
+                  </div>
+                </div>
+                <div class="copy">
+                  <div class="status-line ${status.tone === 'ok' ? '' : status.tone}">${esc(status.kicker)}</div>
+                  <div class="msg">${esc(status.msg)}</div>
+                </div>
+              </div>
+
+              <div class="prog-goal-stats">
+                <div class="prog-goal-stat"><span class="l">Weight progress</span><span class="v">${doneKg.toFixed(1)} kg</span></div>
+                <div class="prog-goal-stat"><span class="l">Remaining</span><span class="v">${remainingKg.toFixed(1)} kg</span></div>
+                <div class="prog-goal-stat"><span class="l">To goal</span><span class="v">${estWeeks != null ? estWeeks + ' weeks' : '—'}</span></div>
+              </div>
+
+              ${status.praise ? html`
+                <div class="prog-praise">
+                  <div class="star"><span class="mat">star</span></div>
+                  <div>
+                    <div class="t">Great job!</div>
+                    <div class="m">${esc(status.praise)}</div>
+                  </div>
+                </div>` : ''}
+            </div>
+          </div>
+
+          <!-- CHECK-IN ROW: weeks + insights -->
+          <div class="prog-checkin-row">
+
+            <div class="prog-checkin">
+              <div class="head">
+                <h3>Weekly Check-ins</h3>
+              </div>
+              <div class="prog-week-grid">
+                ${weeks.map(w => {
+                  const isLogged = w.entry && w.entry.weight;
+                  const isCurrent = w.wkNum === nextWeek && !isLogged;
+                  const isUpcoming = w.wkNum > nextWeek;
+                  const cls = isCurrent ? 'current' : isUpcoming ? 'upcoming' : '';
+                  return html`
+                    <div class="prog-week ${cls}">
+                      <div class="wk">W${w.wkNum}</div>
+                      <div class="date">${esc(w.dateStr)}</div>
+                      ${isLogged ? html`
+                        <div class="wt">${(+w.entry.weight).toFixed(1)} kg</div>
+                        <div class="check-pill"><span class="mat">check</span></div>
+                        ${w.delta != null ? `<div class="delta ${w.delta >= 0 ? 'pos' : 'neg'}">${w.delta >= 0 ? '+' : ''}${w.delta.toFixed(1)} kg</div>` : ''}
+                      ` : isCurrent ? html`
+                        <div class="wt-placeholder">—</div>
+                        <div class="pill">Current</div>
+                      ` : html`
+                        <div class="wt-placeholder">—</div>
+                        <div class="upcoming-lbl">Upcoming</div>
+                      `}
+                    </div>`;
+                }).join('')}
+              </div>
+              <div class="foot">
+                <div class="copy">Log your weight every week on the same day, same time, same conditions.</div>
+                <button class="btn log-btn" data-action="log-weight"><span class="mat sm">add</span> Log Weight</button>
+              </div>
+            </div>
+
+            <div class="prog-insights">
+              <svg class="target-bg" viewBox="0 0 200 200">
+                <circle cx="100" cy="100" r="80" fill="none" stroke="#CBFF4D" stroke-width="1.5"/>
+                <circle cx="100" cy="100" r="58" fill="none" stroke="#CBFF4D" stroke-width="1.5"/>
+                <circle cx="100" cy="100" r="36" fill="none" stroke="#CBFF4D" stroke-width="1.5"/>
+                <circle cx="100" cy="100" r="14" fill="#CBFF4D" opacity="0.45"/>
+                <path d="M 30 30 L 96 96" stroke="#CBFF4D" stroke-width="3" stroke-linecap="round"/>
+                <path d="M 96 96 l -10 -2 l 2 10" fill="#CBFF4D"/>
+              </svg>
+              <h3>Insights</h3>
+              ${insights.map(i => html`
+                <div class="prog-insight-row ${i.tone}">
+                  <div class="ic"><span class="mat sm">${i.icon}</span></div>
+                  <div class="body">
+                    <div class="ttl">${esc(i.ttl)}</div>
+                    <div class="desc">${esc(i.desc)}</div>
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>
+
+          <!-- ADJUSTMENT GUIDE -->
+          <div class="prog-adjust-card">
+            <div class="head">
+              <h3>Adjustment Guide</h3>
+              <span class="sub">After 2 weeks of data</span>
+            </div>
+            <div class="prog-adjust-grid">
+              <div class="prog-adjust-cell slow">
+                <div>
+                  <div class="when">If you gain</div>
+                  <div class="rate">&lt; 0.1 kg / wk</div>
+                </div>
+                <div class="right">
+                  <div class="arrow-line">→ Add 200 kcal</div>
+                  <div class="ex">Example: Banana + 1 tbsp olive oil</div>
+                </div>
+              </div>
+              <div class="prog-adjust-cell ok">
+                <div>
+                  <div class="when">If you gain</div>
+                  <div class="rate">0.25–0.4 kg / wk</div>
+                </div>
+                <div class="right">
+                  <div class="arrow-line">→ Keep going</div>
+                  <div class="ex">You're in the optimal range.</div>
+                </div>
+              </div>
+              <div class="prog-adjust-cell fast">
+                <div>
+                  <div class="when">If you gain</div>
+                  <div class="rate">&gt; 0.5 kg / wk</div>
+                </div>
+                <div class="right">
+                  <div class="arrow-line">→ Remove 200 kcal</div>
+                  <div class="ex">Example: Remove rice or PB</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="prog-foot-tag">
+            Consistency is the multiplier. <span class="accent">Trust the plan.</span> Build by rep, by meal, by day.
+          </div>
+
+        </div>
       `;
     },
 
@@ -1579,54 +1794,100 @@
     `;
   }
 
-  function weightChartSVG(log) {
-    const w = 580, h = 240, pad = { l: 36, r: 18, t: 14, b: 28 };
+  function progressChartSVG() {
+    const log = state.weightLog;
     const startWt = D.client.weight;
     const targetWt = D.client.targetWeight;
     const totalWk = 8;
-    const yMin = startWt - 1;
-    const yMax = startWt + 5;
-    const yToPx = v => pad.t + (h - pad.t - pad.b) * (1 - (v - yMin) / (yMax - yMin));
-    const xToPx = wk => pad.l + ((w - pad.l - pad.r) / (totalWk - 1)) * (wk - 1);
+    const targetRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
 
-    // ideal target line: start at startWt, gain 0.32 kg/week
-    const idealPts = Array.from({length: totalWk}, (_, i) => ({ x: xToPx(i+1), y: yToPx(startWt + 0.32 * i) }));
-    const idealD = 'M ' + idealPts.map(p => `${p.x},${p.y}`).join(' L ');
+    const w = 600, h = 260, pad = { l: 38, r: 28, t: 22, b: 30 };
+    const innerW = w - pad.l - pad.r;
+    const innerH = h - pad.t - pad.b;
 
-    // user log
-    const pts = log.filter(e => e.weight).map(e => ({ x: xToPx(e.week), y: yToPx(+e.weight), v: +e.weight, wk: e.week }));
-    const lineD = pts.length ? 'M ' + pts.map(p => `${p.x},${p.y}`).join(' L ') : '';
-    const areaD = pts.length ? `${lineD} L ${pts[pts.length-1].x},${h - pad.b} L ${pts[0].x},${h - pad.b} Z` : '';
+    // y-axis: anchor at startWt - 4 to startWt + 6 (gives enough headroom)
+    const yMin = startWt - 4;
+    const yMax = startWt + 6;
+    const yToPx = v => pad.t + innerH * (1 - (v - yMin) / (yMax - yMin));
+    const xToPx = wk => pad.l + innerW * ((wk - 1) / (totalWk - 1));
 
-    // grid + labels
-    const yTicks = [startWt, startWt+1, startWt+2, startWt+3, startWt+4];
-    const xTicks = Array.from({length: totalWk}, (_,i)=>i+1);
+    // trend (planned) line: start to startWt + rate * (week-1)
+    const trendPts = Array.from({length: totalWk}, (_, i) => ({
+      x: xToPx(i + 1),
+      y: yToPx(startWt + targetRate * i)
+    }));
+    const trendD = 'M ' + trendPts.map(p => `${p.x},${p.y}`).join(' L ');
+
+    // user logged points
+    const pts = log.filter(e => e.weight).sort((a, b) => a.week - b.week).map(e => ({
+      x: xToPx(e.week),
+      y: yToPx(+e.weight),
+      v: +e.weight,
+      wk: e.week
+    }));
+    const lineD = pts.length > 1 ? 'M ' + pts.map(p => `${p.x},${p.y}`).join(' L ') : '';
+    const areaD = pts.length > 1
+      ? `${lineD} L ${pts[pts.length-1].x},${h - pad.b} L ${pts[0].x},${h - pad.b} Z`
+      : '';
+
+    const yTicks = [];
+    for (let v = Math.ceil(yMin); v <= yMax; v += 2) yTicks.push(v);
+    const xTicks = Array.from({length: totalWk}, (_, i) => i + 1);
+
+    // most recent point label
+    const lastPt = pts[pts.length - 1];
 
     return html`
-      <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+      <svg class="prog-chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
         <defs>
-          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#FF5436" stop-opacity="0.45"/>
-            <stop offset="100%" stop-color="#FF5436" stop-opacity="0"/>
+          <linearGradient id="progAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#CBFF4D" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="#CBFF4D" stop-opacity="0"/>
           </linearGradient>
         </defs>
-        <g class="chart-grid">
-          ${yTicks.map(v => `<line x1="${pad.l}" y1="${yToPx(v)}" x2="${w - pad.r}" y2="${yToPx(v)}" stroke="var(--border-soft)" stroke-dasharray="2 4"/>`).join('')}
-        </g>
-        <g class="chart-y">
-          ${yTicks.map(v => `<text x="${pad.l - 8}" y="${yToPx(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`).join('')}
-        </g>
-        <g class="chart-x">
-          ${xTicks.map(wk => `<text x="${xToPx(wk)}" y="${h - pad.b + 18}" text-anchor="middle">W${wk}</text>`).join('')}
-        </g>
-        <path d="${idealD}" class="chart-target-line"/>
-        ${areaD ? `<path d="${areaD}" class="chart-area"/>` : ''}
-        ${lineD ? `<path d="${lineD}" class="chart-line"/>` : ''}
-        ${pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" class="chart-point"/>`).join('')}
-        <text x="${w - pad.r - 4}" y="${yToPx(targetWt) + 4}" text-anchor="end" fill="var(--green)" font-size="10" font-family="var(--f-mono)">target ${targetWt}</text>
+
+        <!-- grid -->
+        ${yTicks.map(v => `<line x1="${pad.l}" y1="${yToPx(v)}" x2="${w - pad.r}" y2="${yToPx(v)}" stroke="#ffffff0c" stroke-dasharray="3 5"/>`).join('')}
+
+        <!-- y-axis labels -->
+        ${yTicks.map(v => `<text x="${pad.l - 8}" y="${yToPx(v) + 4}" text-anchor="end" fill="#6F6759" font-size="10" font-family="Space Mono">${v}</text>`).join('')}
+
+        <!-- x-axis labels -->
+        ${xTicks.map(wk => `<text x="${xToPx(wk)}" y="${h - pad.b + 18}" text-anchor="middle" fill="#6F6759" font-size="10" font-family="Space Mono">W${wk}</text>`).join('')}
+
+        <!-- goal dotted horizontal line, if target is within y range, else label at top -->
+        ${targetWt <= yMax
+          ? `<line x1="${pad.l}" y1="${yToPx(targetWt)}" x2="${w - pad.r}" y2="${yToPx(targetWt)}" stroke="#6F6759" stroke-dasharray="1 4"/>
+             <text x="${w - pad.r - 2}" y="${yToPx(targetWt) - 6}" text-anchor="end" fill="#CBFF4D" font-size="10" font-family="Space Mono">${targetWt.toFixed(1)}</text>`
+          : `<text x="${w - pad.r - 2}" y="${pad.t + 4}" text-anchor="end" fill="#CBFF4D" font-size="10" font-family="Space Mono">↑ ${targetWt.toFixed(1)} goal</text>`
+        }
+
+        <!-- trend (dashed lime) line, always shown -->
+        <path d="${trendD}" fill="none" stroke="#CBFF4D" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 6" opacity="0.55"/>
+
+        <!-- actual data area + line -->
+        ${areaD ? `<path d="${areaD}" fill="url(#progAreaGrad)"/>` : ''}
+        ${lineD ? `<path d="${lineD}" fill="none" stroke="#CBFF4D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" filter="drop-shadow(0 0 6px rgba(203,255,77,0.35))"/>` : ''}
+
+        <!-- data points -->
+        ${pts.map(p => `
+          <circle cx="${p.x}" cy="${p.y}" r="5" fill="#CBFF4D" stroke="#15120E" stroke-width="2.5"/>
+          <text x="${p.x}" y="${p.y - 12}" text-anchor="middle" fill="#F4F1EA" font-size="10.5" font-family="Archivo" font-weight="700">${p.v.toFixed(1)}</text>
+        `).join('')}
+
+        <!-- highlight last point with vertical guide -->
+        ${lastPt ? `
+          <line x1="${lastPt.x}" y1="${pad.t}" x2="${lastPt.x}" y2="${h - pad.b}" stroke="#ffffff1a" stroke-dasharray="2 3"/>
+          <rect x="${lastPt.x - 36}" y="${h - pad.b - 36}" width="72" height="28" rx="6" fill="#15120E" stroke="#2F3D17"/>
+          <text x="${lastPt.x}" y="${h - pad.b - 22}" text-anchor="middle" fill="#6F6759" font-size="9" font-family="Space Mono" letter-spacing="0.05em">WEEK ${lastPt.wk}</text>
+          <text x="${lastPt.x}" y="${h - pad.b - 11}" text-anchor="middle" fill="#F4F1EA" font-size="11" font-family="Archivo" font-weight="700">${lastPt.v.toFixed(1)} kg</text>
+        ` : ''}
       </svg>
     `;
   }
+
+  // Back-compat alias (some other callers may still reference it)
+  function weightChartSVG() { return progressChartSVG(); }
 
   /* ──────────────────────────────────────── render */
   function render() {
@@ -1753,6 +2014,7 @@
       if (a === 'log-weight') openWeightModal();
       if (a === 'how-it-works') toast('Walkthrough coming soon — for now, follow the timeline top to bottom.', 'play_circle');
       if (a === 'supp-safety') toast('See README · references/supplement_safety.md for full citations.', 'shield');
+      if (a === 'export-progress') exportProgressCSV();
       return;
     }
 
@@ -1784,6 +2046,23 @@
     state.weightLog.sort((a, b) => a.week - b.week);
     save();
     if (field === 'weight') render(); // re-draw chart with new data point
+  }
+
+  /* ──────────────────────────────────────── export */
+  function exportProgressCSV() {
+    const log = state.weightLog.slice().sort((a, b) => a.week - b.week);
+    if (!log.length) { toast('Nothing to export — log a weight first.', 'info'); return; }
+    const rows = [['week', 'date', 'weight_kg', 'note']];
+    log.forEach(e => rows.push([e.week, e.date || '', e.weight || '', (e.note || '').replace(/"/g, '""')]));
+    const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${c}"` : c).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `prime-progress-${D.client.id}-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Progress exported');
   }
 
   /* ──────────────────────────────────────── modal */
