@@ -4601,6 +4601,7 @@ input { font-family: inherit; }
   display: grid;
   grid-template-columns: 0.85fr 1.55fr 0.85fr;
   gap: 14px;
+  margin-bottom: 16px;
 }
 
 /* Compact today checklist (small) */
@@ -4903,6 +4904,7 @@ input { font-family: inherit; }
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 14px;
+  margin-bottom: 16px;
 }
 
 /* Weight projection compact */
@@ -5177,4 +5179,121 @@ input { font-family: inherit; }
   .weight-log-table .col-note { display: none; }
   .workout-hero { grid-template-columns: 1fr; }
   .workout-hero .right { align-items: flex-start; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   MOBILE PHONE AUDIT — consolidated fixes for ≤700px and ≤480px
+   ════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 700px) {
+  /* view container tighter, more thumb-friendly */
+  .view-container { padding: 16px 12px 80px; }
+  .topbar { padding: 0 12px; gap: 8px; height: 56px; }
+  .crumbs { font-size: 12px; }
+
+  /* training view header — stack title above the export buttons */
+  .view-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .view-header .vh-title h1 { font-size: 22px; }
+  .view-header .vh-sub { font-size: 10px; }
+  .export-group { width: 100%; gap: 8px; }
+  .export-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 11px 12px;
+    font-size: 12px;
+  }
+
+  /* nutrition header — wrap and let export sit full-width */
+  .nut-head { flex-wrap: wrap; gap: 10px; }
+  .nut-head h1 { font-size: 22px; }
+  .nut-head .nut-day-pill { order: 2; }
+  .nut-head .nh-export { order: 3; margin-left: 0; width: 100%; }
+
+  /* overview status row title shrink */
+  .cc-status .greet h1 { font-size: 22px; }
+
+  /* weekly cycle — keep 7 cards but enable horizontal scroll on phone */
+  .wc-days {
+    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 4px;
+  }
+  .wc-day { scroll-snap-align: start; }
+
+  /* training tabs — let them scroll horizontally instead of wrapping */
+  .train-tabs {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .train-tabs::-webkit-scrollbar { display: none; }
+  .train-tab { white-space: nowrap; flex-shrink: 0; }
+
+  /* nutrition day tabs — horizontal scroll (was 4-col which clipped 7 days) */
+  .day-tabs {
+    grid-template-columns: repeat(7, minmax(72px, 1fr));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 4px;
+  }
+  .day-tab { scroll-snap-align: start; }
+
+  /* workout-hero compact + full-width progress line */
+  .workout-hero { padding: 18px; }
+  .workout-hero h2 { font-size: 24px; }
+  .workout-progress { font-size: 30px; }
+  .progress-line { width: 100%; max-width: 100%; }
+
+  /* modal — never wider than viewport */
+  .modal-card { width: calc(100vw - 24px) !important; max-width: 100%; }
+
+  /* meal cards — tighter */
+  .mc-row { padding: 12px 10px; }
+}
+
+@media (max-width: 480px) {
+  /* even smaller — aggressive pass for narrow phones */
+  .view-container { padding: 14px 10px 70px; }
+  .topbar { padding: 0 10px; }
+
+  /* stack the two export buttons on top of each other */
+  .export-group { flex-direction: column; }
+  .export-btn { width: 100%; }
+
+  /* further shrink heading typography */
+  .view-header .vh-title h1 { font-size: 20px; }
+  .nut-head h1 { font-size: 20px; }
+  .workout-hero h2 { font-size: 22px; }
+  .workout-hero { padding: 14px; }
+  .workout-hero .k { font-size: 10px; letter-spacing: 0.18em; }
+
+  /* meal cards — even tighter */
+  .mc-row { padding: 10px 8px; gap: 8px; }
+  .mc-time { min-width: 38px; }
+  .mc-time-ico { width: 30px; height: 30px; }
+  .mc-time-text { font-size: 10.5px; }
+  .mc-name { font-size: 13px; }
+  .mc-kcal { font-size: 18px; }
+
+  /* hydration row — radial + text stacked tight */
+  .hydra-radial { width: 48px; height: 48px; }
+
+  /* cups smaller */
+  .cup-row { gap: 4px; }
+  .cup { width: 28px; height: 28px; }
+  .cup-add { width: 28px; height: 28px; }
+
+  /* food chips compact */
+  .fchip { padding: 4px 7px; gap: 5px; }
+  .fchip-ico { width: 20px; height: 20px; font-size: 13px; }
+  .fchip-nm { font-size: 11px; }
+  .fchip-qty { font-size: 10px; }
 }
