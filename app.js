@@ -25,19 +25,38 @@
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      Object.assign(state, parsed);
-      state.expandedMeals = new Set(parsed.expandedMeals || []);
-      state.expandedEx = new Set(parsed.expandedEx || []);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        Object.assign(state, parsed);
+        state.expandedMeals = new Set(parsed.expandedMeals || []);
+        state.expandedEx = new Set(parsed.expandedEx || []);
+      }
     } catch {}
+    if (!Array.isArray(state.weightLog)) state.weightLog = [];
+    // No real weigh-ins yet: show labelled sample history (kept in memory only).
+    state.weightLog = state.weightLog.filter(e => e && typeof e === 'object');
+    if (!state.weightLog.some(e => typeof e.weight === 'number')) {
+      state.keptLog = state.weightLog;   // notes-only entries from older saves
+      state.weightLog = seedWeightLog(new Date());
+      state.isSample = true;
+    }
   }
+
+  /** Drop the sample history. Called before the first real weigh-in is stored. */
+  function clearSample({ rerender = true } = {}) {
+    if (!state.isSample) return;
+    state.weightLog = state.keptLog || [];
+    state.isSample = false;
+    save();
+    if (rerender) render();
+  }
+
   function save() {
     const snap = {
       todayDay: state.todayDay,
       selectedDay: state.selectedDay,
       activeWorkout: state.activeWorkout,
-      weightLog: state.weightLog,
+      weightLog: state.isSample ? (state.keptLog || []) : state.weightLog,
       exDone: state.exDone,
       todos: state.todos,
       hydration: state.hydration,
@@ -48,24 +67,14 @@
   }
 
   /* ──────────────────────────────────────── macro ring helper */
-  function macroRing(kind, value, unit, pct) {
-    const r = 22;
-    const c = 2 * Math.PI * r;
-    const dashoffset = (c * (1 - Math.min(pct, 100) / 100)).toFixed(2);
-    const labels = { protein: 'Protein', carbs: 'Carbs', fats: 'Fats' };
-    return html`
-      <div class="mring ${kind}">
-        <div class="mring-svg-wrap">
-          <svg class="mring-svg" viewBox="0 0 60 60">
-            <circle class="track" cx="30" cy="30" r="${r}"/>
-            <circle class="arc" cx="30" cy="30" r="${r}"
-              stroke-dasharray="${c.toFixed(2)}"
-              stroke-dashoffset="${dashoffset}"/>
-          </svg>
-          <div class="mring-val-overlay">${value}${unit}</div>
-        </div>
-        <div class="label">${labels[kind]}</div>
-        <div class="pct">${pct}%</div>
+  /** One macro as a labelled horizontal meter: "146 / 130 g". */
+  function macroBar(label, value, target, unit) {
+    const pct = target ? Math.min(100, Math.round((value / target) * 100)) : 0;
+    return `<div class="macro">
+        <div class="macro__head"><span class="macro__label">${esc(label)}</span>
+          <span class="macro__value"><strong>${value.toLocaleString('en-US')}</strong> / ${target.toLocaleString('en-US')} ${esc(unit)}</span></div>
+        <div class="bar" role="meter" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${value}" aria-valuetext="${value} of ${target} ${unit}">
+          <div class="bar__fill" style="width:${pct}%"></div></div>
       </div>`;
   }
 
@@ -80,75 +89,40 @@
     const key = `${wk}-${i}`;
     const done = !!state.exDone[key];
     const open = state.expandedEx.has(key);
-    const setsReps = `${ex.sets}<span class="x">×</span>${esc(ex.reps)}`;
-    const imgStart = exImage(ex.image, 0);
-    const imgEnd   = exImage(ex.image, 1);
+    const bodyId = `ex-${key}-body`;
     return html`
-      <div class="ex-card ${done ? 'done' : ''} ${open ? 'open' : ''}" data-ex="${key}">
-        <div class="ex-row">
-          <span class="ex-num">${String(i+1).padStart(2,'0')}</span>
-          <div class="ex-meta">
-            <div class="ex-name">${esc(ex.name)}</div>
-            <div class="ex-sub-line">
-              <span class="ex-group-tag">${esc(ex.group)}</span>
-              <span class="ex-meta-text">${ex.primary ? 'Main lift' : 'Accessory'}<span class="sep">·</span>RIR ${esc(ex.rir)}</span>
-            </div>
-          </div>
-          <div class="ex-prescribe">
-            <div class="ex-prescribe-main">${setsReps}</div>
-            <div class="ex-prescribe-sub"><span class="mat">timer</span>${esc(ex.rest)} rest</div>
-          </div>
-          <button class="ex-toggle ${open ? 'open' : ''}" data-toggle-ex="${key}" aria-label="Expand"><span class="mat sm">expand_more</span></button>
+      <article class="card ex${done ? ' ex--done' : ''}" data-ex="${key}">
+        <div class="ex__head">
+          <label class="ex__done" title="${done ? 'Mark as not done' : 'Mark as done'}">
+            <input type="checkbox" data-toggle-done="${key}" ${done ? 'checked' : ''}>
+            <span class="sr-only">${esc(ex.name)} done</span>
+          </label>
+          <button type="button" class="disclosure ex__toggle" data-toggle-ex="${key}" aria-expanded="${String(open)}" aria-controls="${bodyId}">
+            <span class="row__main">
+              <span class="row__title">${esc(ex.name)}${ex.primary ? ' <span class="tag tag--ink">Main lift</span>' : ''}</span>
+              <span class="row__sub">${esc(ex.group)} · rest ${esc(ex.rest)} · RIR ${esc(ex.rir)}</span>
+            </span>
+            <span class="row__trail">${ex.sets} × ${esc(ex.reps)}</span>
+            ${icon('chevron-down', 'icon-chevron')}
+          </button>
         </div>
-        <div class="ex-expand">
-          <div class="ex-stats-row">
-            <div class="ex-stat-cell"><div class="lbl">Sets</div><div class="val">${ex.sets}</div></div>
-            <div class="ex-stat-cell"><div class="lbl">Reps</div><div class="val">${esc(ex.reps)}</div></div>
-            <div class="ex-stat-cell"><div class="lbl">Rest</div><div class="val">${esc(ex.rest)}</div></div>
-            <div class="ex-stat-cell" title="Tempo — seconds per phase: lower · pause · lift · pause"><div class="lbl">Tempo</div><div class="val">${esc(ex.tempo)}</div></div>
-            <div class="ex-stat-cell" title="RIR — Reps In Reserve. How many more reps you could do at the end of the set. Lower = harder. RIR 0 = full failure."><div class="lbl">RIR</div><div class="val">${esc(ex.rir)}</div></div>
-          </div>
-          <div class="ex-stats-help">
-            <span><strong>RIR</strong> · reps in reserve — how many more reps you could still do at the end of the set <span class="dim">(lower = harder)</span></span>
-            <span><strong>Tempo</strong> · seconds per phase — <span class="dim">lower · pause · lift · pause</span></span>
-          </div>
-
+        <div class="ex__body" id="${bodyId}"${open ? '' : ' hidden'}>
+          <dl class="tiles tiles--4 ex__specs">
+            <div class="tile"><dt class="tile__label">Sets × reps</dt><dd class="tile__value">${ex.sets} × ${esc(ex.reps)}</dd></div>
+            <div class="tile"><dt class="tile__label">Rest</dt><dd class="tile__value">${esc(ex.rest)}</dd></div>
+            <div class="tile"><dt class="tile__label">Tempo <abbr title="Seconds to lower, pause, lift, pause">?</abbr></dt><dd class="tile__value">${esc(ex.tempo)}</dd></div>
+            <div class="tile"><dt class="tile__label">RIR <abbr title="Reps in reserve: how many more reps you could still do. Lower is harder.">?</abbr></dt><dd class="tile__value">${esc(ex.rir)}</dd></div>
+          </dl>
           ${ex.image ? html`
-            <div class="demo-card">
-              <div class="demo-head">
-                <span class="mat sm">image</span>
-                <span class="demo-title">How to perform</span>
-                <span class="demo-sub">start &nbsp;→&nbsp; end position</span>
-              </div>
-              <div class="demo-pair">
-                <figure class="demo-frame">
-                  <img src="${imgStart}" alt="${esc(ex.name)} — start" loading="lazy" onerror="this.parentElement.classList.add('failed')">
-                  <figcaption>START</figcaption>
-                </figure>
-                <figure class="demo-frame">
-                  <img src="${imgEnd}" alt="${esc(ex.name)} — end" loading="lazy" onerror="this.parentElement.classList.add('failed')">
-                  <figcaption>END</figcaption>
-                </figure>
-              </div>
+            <div class="ex__demo">
+              ${[0, 1].map(n => `<figure class="ex__frame"><img src="${exImage(ex.image, n)}" alt="${esc(ex.name)}, ${n ? 'end' : 'start'} position" loading="lazy" onerror="this.parentElement.classList.add('is-failed')"><figcaption>${n ? 'End' : 'Start'}</figcaption></figure>`)}
             </div>` : ''}
-
-          <div class="ex-cues">
-            <div class="ex-cue">
-              <div class="lbl"><span class="mat sm">campaign</span> Coach cue</div>
-              <div class="txt">${esc(ex.cue)}</div>
-            </div>
-            <div class="ex-cue form">
-              <div class="lbl"><span class="mat sm">accessibility</span> Form</div>
-              <div class="txt">${esc(ex.form)}</div>
-            </div>
-          </div>
-
-          <div style="display:flex; gap:8px;">
-            <button class="btn" data-toggle-done="${key}"><span class="mat sm">${done ? 'undo' : 'check'}</span> ${done ? 'Undo' : 'Mark done'}</button>
-            <button class="btn ghost" data-toggle-ex="${key}"><span class="mat sm">close</span> Collapse</button>
+          <div class="ex__notes">
+            <div><h3 class="ex__label">Cue</h3><p>${esc(ex.cue)}</p></div>
+            <div><h3 class="ex__label">Form</h3><p>${esc(ex.form)}</p></div>
           </div>
         </div>
-      </div>`;
+      </article>`;
   }
 
   /* ──────────────────────────────────────── helpers */
@@ -173,9 +147,21 @@
     return out;
   }
 
-  function toast(msg, ico = 'check_circle') {
+  function icon(name, cls = '') {
+    return `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+  }
+
+  function sampleNote(compact = false) {
+    if (compact) return '<span class="tag note--sample" title="Sample history: log your first weigh-in to replace it">Sample</span>';
+    return `<p class="note note--sample"><span>${icon('info', 'icon--sm')}</span>`
+      + '<span style="flex:1">Sample history: log your first weigh-in to replace it.</span>'
+      + '<button type="button" class="btn btn--ghost btn--small" data-action="clear-sample">Clear sample</button></p>';
+  }
+
+  // `ico` is kept for call-site compatibility; the redesigned toast is text only.
+  function toast(msg, ico) {
     const t = $('#toast');
-    t.innerHTML = `<span class="mat sm">${ico}</span> ${esc(msg)}`;
+    t.textContent = msg;
     t.hidden = false;
     clearTimeout(toast._t);
     toast._t = setTimeout(() => (t.hidden = true), 2200);
@@ -196,6 +182,80 @@
     return { start, target, current, pct, done, total };
   }
 
+  /* ──────────────────────────────────────── shared view helpers */
+  const TRAINING_TYPES = ['push', 'pull', 'legs', 'upper'];
+  const HYDRATION_CUPS = 6;            // 6 × 500 ml = the 3 L daily target
+
+  /** Current programme week: the number of weeks with a logged weight, at least 1. */
+  function planWeek() {
+    const logged = state.weightLog.filter(e => typeof e.weight === 'number').length;
+    return Math.min(D.status.totalWeeks, Math.max(1, logged));
+  }
+
+  function restSeconds(rest) {
+    const n = parseFloat(String(rest).replace(',', '.'));
+    if (!n) return 0;
+    return /min/.test(rest) ? n * 60 : n;
+  }
+  /** Rough session length: every set takes ~40 s of work plus its rest, plus 10 min warm-up. */
+  function sessionMinutes(exercises) {
+    const secs = exercises.reduce((t, e) => t + (+e.sets || 1) * (40 + restSeconds(e.rest)), 0);
+    return Math.max(15, Math.round((secs / 60 + 10) / 5) * 5);
+  }
+
+  function greeting(date = new Date()) {
+    const h = date.getHours();
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  }
+
+  function sentenceCase(s) { return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); }
+
+  /** 'NO DAIRY' → 'No dairy'; '+ CaMgZn · Omega-3' stays as written (only all-caps words are lowered). */
+  function tagLabel(tag) {
+    const t = tag.split(' ').map(w => (/^[A-Z]{3,}$/.test(w) ? w.toLowerCase() : w)).join(' ');
+    return t.replace(/^([^A-Za-z]*)([a-z])/, (m, pre, c) => pre + c.toUpperCase());
+  }
+
+  /** ['Chest', 'Shoulders', 'Triceps'] → 'Chest, shoulders and triceps' */
+  function sentenceList(items) {
+    const words = items.map((w, i) => (i === 0 ? w : w.charAt(0).toLowerCase() + w.slice(1)));
+    return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+  }
+
+  function suppSummary(day) {
+    const parts = [];
+    if (day.supps.includes('milga')) parts.push('Milga with breakfast');
+    if (day.supps.includes('iron')) parts.push('iron with vitamin C at 11:00, two hours away from dairy, coffee and tea');
+    if (day.supps.includes('d3')) parts.push('vitamin D3 after dinner');
+    parts.push('creatine 5 g any time');
+    const s = parts.join('; ');
+    return s.charAt(0).toUpperCase() + s.slice(1) + '.';
+  }
+
+  function weekTiles(activeDay) {
+    return `<div class="tiles tiles--7">${D.cycle.map(c => {
+      const cls = c.day === activeDay ? 'tile--inverse' : (c.type === 'rest' ? 'tile--rest' : '');
+      return `<button type="button" class="tile ${cls}" data-go-day="${c.day}"${c.day === activeDay ? ' aria-current="date"' : ''}>
+        <span class="tile__label">Day ${c.day}</span><span class="tile__value">${esc(c.name)}</span></button>`;
+    }).join('')}</div>`;
+  }
+
+  /** Small ink sparkline of logged weights (falls back to a flat line at the start weight). */
+  function weightSparkSVG(w = 220, h = 36) {
+    const pts = state.weightLog.filter(e => typeof e.weight === 'number').map(e => e.weight);
+    const vals = pts.length > 1 ? pts : [D.client.weight, D.client.weight];
+    const min = Math.min(...vals) - 0.2, max = Math.max(...vals) + 0.2;
+    const xy = vals.map((v, i) => [
+      (i / (vals.length - 1)) * (w - 8) + 4,
+      h - 4 - ((v - min) / (max - min)) * (h - 8),
+    ]);
+    const d = xy.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    const last = xy[xy.length - 1];
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Weight trend, ${vals[0].toFixed(1)} to ${vals[vals.length - 1].toFixed(1)} kg">
+      <path class="chart__line" d="${d}" vector-effect="non-scaling-stroke"/>
+      <circle class="chart__dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
   /* ──────────────────────────────────────── routing */
   function go(view, opts = {}) {
     if (!views[view]) return;
@@ -207,8 +267,9 @@
     if (opts.workout) state.activeWorkout = opts.workout;
     window.location.hash = view;
     render();
-    document.querySelector('.main').scrollTo({ top: 0, behavior: 'smooth' });
-    if (window.innerWidth < 880) $('#sidebar').classList.remove('open');
+    window.scrollTo({ top: 0 });
+    // Screen readers and keyboard users start at the new content, not the old nav link.
+    $('#view').focus({ preventScroll: true });
   }
 
   function handleRoute() {
@@ -216,59 +277,7 @@
     if (views[hash]) state.view = hash;
   }
 
-  /* ──────────────────────────────────────── shared partials */
-  function partials() {
-    return {
-      badge(tag) {
-        const labels = {
-          iron: 'IRON', d3: 'D3', milga: 'MILGA',
-          create: 'CREATINE', omega: 'OMEGA-3',
-          train: 'TRAIN', rest: 'REST',
-        };
-        return `<span class="badge ${tag}">${labels[tag] || tag.toUpperCase()}</span>`;
-      },
-      kpi({ tone='', icon, label, value, unit, sub, deltaIcon, deltaText, deltaDown, progress, spark }) {
-        return html`
-          <div class="kpi ${tone}">
-            <div class="top">
-              <div class="ic"><span class="mat sm">${icon}</span></div>
-              ${deltaText ? `<span class="delta ${deltaDown ? 'dn' : ''}"><span class="mat">${deltaIcon || 'trending_up'}</span>${esc(deltaText)}</span>` : ''}
-            </div>
-            <div class="lbl">${esc(label)}</div>
-            <div class="val">${value}${unit ? `<span class="unit">${esc(unit)}</span>` : ''}</div>
-            ${sub ? `<div class="small">${sub}</div>` : ''}
-            ${progress != null ? `<div class="progress-bar"><div class="fill" style="width:${progress}%"></div></div>` : ''}
-            ${spark ? `<div class="spark">${spark}</div>` : ''}
-          </div>`;
-      },
-    };
-  }
 
-  /* ──────────────────────────────────────── sparkline helper */
-  function sparkSVG(values, color = 'var(--accent)') {
-    const w = 100, h = 36, pad = 2;
-    const min = Math.min(...values), max = Math.max(...values);
-    const range = max - min || 1;
-    const step = (w - pad * 2) / (values.length - 1);
-    const pts = values.map((v, i) => {
-      const x = pad + i * step;
-      const y = h - pad - ((v - min) / range) * (h - pad * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    });
-    const d = 'M ' + pts.join(' L ');
-    const area = `${d} L ${(pad + (values.length-1) * step).toFixed(1)},${h-pad} L ${pad},${h-pad} Z`;
-    return html`
-      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:100%">
-        <defs>
-          <linearGradient id="sg-${Math.random().toString(36).slice(2,7)}" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="${color}" stop-opacity="0.4"/>
-            <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-        <path d="${area}" fill="${color}" opacity="0.15"/>
-        <path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>`;
-  }
 
   /* ════════════════════════════════════════ VIEWS ════════════════════════ */
   const views = {
@@ -277,391 +286,98 @@
     overview() {
       const today = trainTypeOf(state.todayDay);
       const prog = weightProgress();
-      const exTotal = D.workouts[today.type] ? D.workouts[today.type].exercises.length : 0;
-      const exDoneToday = Object.keys(state.exDone).filter(k => k.startsWith(`${today.type}-`) && state.exDone[k]).length;
-      const checklist = todayChecklist();
-      const checkedCount = checklist.filter(t => state.todos[`d${today.day}-${t.id}`]).length;
-      const date = new Date();
-      const dayLong = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][date.getDay()];
-      const month = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][date.getMonth()];
-      const dateStr = `${dayLong}  •  ${month} ${date.getDate()}, ${date.getFullYear()}  •  Week ${state.weightLog.length} / ${D.status.totalWeeks}  •  Day ${String(today.day).padStart(2,'0')} of cycle`;
-      const greeting = (() => {
-        const h = date.getHours();
-        if (h < 5) return 'Stay focused';
-        if (h < 12) return 'Good morning';
-        if (h < 17) return 'Good afternoon';
-        return 'Good evening';
-      })();
+      const workout = D.workouts[today.type] || { exercises: [] };
+      const exercises = workout.exercises;
+      const meals = D.meals[today.day] || [];
+      const wk = planWeek();
+      const remaining = Math.max(0, prog.target - prog.current);
+      const isTraining = TRAINING_TYPES.includes(today.type);
+      const main = exercises.find(e => e.primary);
 
-      const totalKcal = D.targets.calories;
-      const bmr = D.targets.bmr;
-      const tdee = D.targets.tdee;
-      const surplus = D.targets.surplus;
-      const activity = tdee - bmr;
+      const meta = isTraining
+        ? `${exercises.length} exercises · about ${workout.duration || sessionMinutes(exercises)} min${main ? ` · main lift: ${main.name.toLowerCase()} ${main.sets} × ${main.reps}` : ''}`
+        : today.type === 'rest' ? 'Recovery day · a 30–45 min walk and mobility' : 'Flexible day · your choice of training and one free meal';
 
-      // cycle metrics
-      const daysDone = D.cycle.filter(c => {
-        if (!['push','pull','legs','upper'].includes(c.type)) return false;
-        const exs = D.workouts[c.type].exercises;
-        return exs.some((_, i) => state.exDone[`${c.type}-${i}`]);
-      }).length;
-      const trainDays = D.cycle.filter(c => ['push','pull','legs','upper'].includes(c.type)).length;
-      const restDays = D.cycle.filter(c => c.type === 'rest').length;
-      const cyclePct = trainDays ? Math.round((daysDone / trainDays) * 100) : 0;
-
-      // checklist verdict for insights
-      const gainRate = weeklyGain();
-      const hydraDaysHit = Object.values(state.hydration).filter(c => c >= 6).length;
-      const hydraDaysShort = Object.values(state.hydration).filter(c => c > 0 && c < 6).length;
-
-      const insights = [];
-      if (gainRate != null && gainRate >= 0.25 && gainRate <= 0.40) {
-        insights.push({ tone: 'ok', icon: 'check', ttl: 'On track', desc: "You're hitting your targets." });
-      } else if (gainRate != null && gainRate < 0.25) {
-        insights.push({ tone: 'warn', icon: 'trending_down', ttl: 'Below target', desc: `Average ${gainRate.toFixed(2)} kg/wk — add 200 kcal.` });
-      } else if (gainRate != null) {
-        insights.push({ tone: 'warn', icon: 'trending_up', ttl: 'Above target', desc: `Average ${gainRate.toFixed(2)} kg/wk — cut 200 kcal.` });
-      } else {
-        insights.push({ tone: 'info', icon: 'rocket_launch', ttl: 'Ready to begin', desc: 'Log your first weight to start tracking.' });
-      }
-      if (checkedCount >= checklist.length - 1) {
-        insights.push({ tone: 'ok', icon: 'check', ttl: 'Daily compliance', desc: `${checkedCount} / ${checklist.length} items checked today.` });
-      } else {
-        insights.push({ tone: 'info', icon: 'fact_check', ttl: 'Daily checklist', desc: `${checkedCount} / ${checklist.length} items checked — finish today's list.` });
-      }
-      if (hydraDaysShort > 0) {
-        insights.push({ tone: 'warn', icon: 'water_drop', ttl: 'Hydration', desc: `Below target on ${hydraDaysShort} day${hydraDaysShort > 1 ? 's' : ''} this week.` });
-      } else if (hydraDaysHit) {
-        insights.push({ tone: 'ok', icon: 'water_drop', ttl: 'Hydration', desc: `Hit 3 L on ${hydraDaysHit} day${hydraDaysHit > 1 ? 's' : ''}.` });
-      } else {
-        insights.push({ tone: 'info', icon: 'water_drop', ttl: 'Hydration', desc: 'No water logged yet. Aim for 3 L / day.' });
-      }
-      // projected goal date
-      const planRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
-      const effectiveRate = (gainRate && gainRate > 0) ? gainRate : planRate;
-      const remainingKg = Math.max(0, D.client.targetWeight - prog.current);
-      const estWeeks = effectiveRate > 0 ? Math.ceil(remainingKg / effectiveRate) : null;
-      const projDate = new Date();
-      if (estWeeks) projDate.setDate(projDate.getDate() + estWeeks * 7);
-      const projStr = estWeeks
-        ? `${month} ${projDate.getDate()}, ${projDate.getFullYear()}`
-        : '—';
-      insights.push({ tone: 'info', icon: 'flag', ttl: 'Projected goal date', desc: projStr });
-
-      // top-checklist preview (5 items)
-      const previewList = checklist.slice(0, 5);
+      const stats = [
+        { label: 'Calories', value: today.calories.toLocaleString('en-US'), unit: 'kcal', note: `${today.name}-day target` },
+        { label: 'Protein', value: today.protein, unit: 'g', note: `Across ${meals.length} meals` },
+        { label: 'Body weight', value: prog.current.toFixed(1), unit: 'kg',
+          note: remaining > 0 ? `${remaining.toFixed(1)} kg to the ${prog.target} kg goal` : 'Goal reached',
+          badge: state.isSample ? sampleNote(true) : '',
+          extra: `<div class="spark">${weightSparkSVG()}</div>` },
+        { label: 'Programme', value: `Week ${wk}`, unit: `of ${D.status.totalWeeks}`, note: sentenceCase(D.client.goal),
+          extra: `<div class="bar" role="presentation"><div class="bar__fill" style="width:${(wk / D.status.totalWeeks) * 100}%"></div></div>` },
+      ];
 
       return html`
-        <div class="cc fade-in">
-
-          <!-- STATUS LINE -->
-          <div class="cc-status">
-            <div class="greet">
-              <h1>${greeting}, ${esc(D.client.name)} <span style="font-family: 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;">👋</span></h1>
-              <div class="sub">${dateStr}</div>
-            </div>
-            <div class="cc-pill">
-              <span class="dot"></span>
-              <span class="label">ALL SYSTEMS READY</span>
-            </div>
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Week ${wk} · Day ${today.day} of 7</p>
+            <h1 class="page-head__title">${greeting()}, ${esc(D.client.name)}</h1>
           </div>
+        </header>
 
-          <!-- HERO ROW · Today's Mission + Goal Trajectory -->
-          <div class="cc-hero-row">
-
-            <!-- TODAY'S MISSION -->
-            <div class="cc-card glow">
-              <div class="mission-figure"><span class="mat">${today.icon}</span></div>
-              <div class="cc-kicker">Today's mission</div>
-              <div class="mission-head">
-                <div>
-                  <div class="mission-title">${esc(today.title)}</div>
-                  <div class="mission-tags">
-                    ${today.muscles.map(m => `<span class="tag-chip">${esc(m)}</span>`).join('')}
-                  </div>
-                </div>
-              </div>
-
-              <div class="stat-strip">
-                <div class="cell">
-                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">local_fire_department</span>FUEL</div>
-                  <div class="val">${today.calories.toLocaleString()}<span class="u"> kcal</span></div>
-                </div>
-                <div class="cell">
-                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">egg</span>PROTEIN</div>
-                  <div class="val accent">${today.protein}<span class="u"> g</span></div>
-                </div>
-                <div class="cell">
-                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">schedule</span>SESSION</div>
-                  <div class="val">${(D.workouts[today.type] || {duration:'—'}).duration || '—'}<span class="u"> min</span></div>
-                </div>
-                <div class="cell">
-                  <div class="lbl"><span class="mat sm" style="color:var(--accent); vertical-align:middle; margin-right:4px;">water_drop</span>WATER</div>
-                  <div class="val">${D.targets.water}<span class="u"> L</span></div>
-                </div>
-              </div>
-
-              <div class="cta-row">
-                <button class="cta-primary" data-action="open-training">
-                  <span class="mat sm">play_arrow</span> Start session
-                </button>
-                <button class="cta-ghost" data-action="open-today">
-                  Full brief <span class="mat sm">arrow_forward</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- GOAL TRAJECTORY (new layout) -->
-            <div class="cc-card" style="display:flex; flex-direction:column;">
-              <div class="traj-head">
-                <div class="cc-kicker" style="margin-bottom:0;">Goal trajectory</div>
-                <span class="traj-tag">LEAN BULK</span>
-              </div>
-
-              <div class="gt-row">
-                <div class="gt-now">
-                  <span class="v">${prog.current}<span class="u"> kg</span></span>
-                  <span class="l">CURRENT</span>
-                </div>
-                <div class="gt-mid">
-                  <div class="pct">${prog.pct.toFixed(0)}%</div>
-                  <div class="l">OF GOAL</div>
-                </div>
-                <div class="gt-target">
-                  <span class="v">${prog.target}<span class="u"> kg</span></span>
-                  <span class="l">TARGET</span>
-                </div>
-              </div>
-
-              <div class="gt-bar-row">
-                <div class="gt-bar">
-                  <div class="fill" style="width:${prog.pct}%"></div>
-                  <div class="marker" style="left:${Math.max(prog.pct, 0.5)}%"></div>
-                </div>
-                <div class="gt-bar-labels">
-                  <span>+${prog.done.toFixed(1)} kg</span>
-                  <span>+${(prog.total - prog.done).toFixed(1)} kg to go</span>
-                </div>
-              </div>
-
-              <div class="gt-foot">
-                <div class="gt-foot-cell">
-                  <div class="ic"><span class="mat">trending_up</span></div>
-                  <div>
-                    <div class="v">${D.targets.weeklyGain.min}–${D.targets.weeklyGain.max}<span class="u"> kg/wk</span></div>
-                    <div class="l">TARGET RATE</div>
-                  </div>
-                </div>
-                <div class="gt-foot-cell">
-                  <div class="ic"><span class="mat">event</span></div>
-                  <div>
-                    <div class="v">~${D.client.estimatedWeeks}<span class="u"> weeks</span></div>
-                    <div class="l">EST. TO TARGET</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <section class="panel--inverse" aria-label="Today's session">
+          <div class="panel__main">
+            <p class="panel__kicker">${esc(today.name)}</p>
+            <h2 class="panel__title">${esc(sentenceList(today.muscles))}</h2>
+            <p class="panel__meta">${esc(meta)}</p>
           </div>
+          <button type="button" class="btn btn--light" data-action="open-today">${isTraining ? 'Start workout' : 'Open today'}</button>
+        </section>
 
-          <!-- MIDDLE ROW: Today checklist + Weekly cycle + Insights -->
-          <div class="cc-mid-row">
+        <section class="grid" aria-label="Today's targets">
+          ${stats.map(s => html`
+            <div class="card stat span-3">
+              <p class="stat__label">${s.label}${s.badge || ''}</p>
+              <p class="stat__value">${s.value}<span class="stat__unit">${s.unit}</span></p>
+              ${s.extra || ''}
+              <p class="stat__note">${esc(s.note)}</p>
+            </div>`)}
+        </section>
 
-            <!-- TODAY CHECKLIST (compact, 5 items) -->
-            <div class="tcl-card">
-              <div class="tcl-head">
-                <span class="title">Today checklist</span>
-                <span class="count">${checkedCount} / ${checklist.length}</span>
-              </div>
-              <div class="tcl-list">
-                ${previewList.map(t => {
-                  const k = `d${today.day}-${t.id}`;
-                  const done = !!state.todos[k];
-                  const tone = t.badge && t.badge.cls === 'iron' ? '#FF6B5A'
-                             : t.badge && t.badge.cls === 'milga' ? '#B388FF'
-                             : t.badge && t.badge.cls === 'd3' ? '#F5B544'
-                             : t.badge && t.badge.cls === 'create' ? '#CBFF4D'
-                             : t.badge && t.badge.cls === 'omega' ? '#5FD08A'
-                             : t.badge && t.badge.cls === 'train' ? '#CBFF4D'
-                             : '#5BA8F5';
-                  return html`
-                    <div class="tcl-item ${done ? 'on' : ''}" data-todo="${k}">
-                      <div class="tcl-check"></div>
-                      <span class="tcl-lbl">${esc(t.label)}</span>
-                      ${t.badge ? `<span class="tcl-tag" style="color:${tone}; border-color:${tone}40">${esc(t.badge.txt || '')}</span>` : ''}
-                    </div>`;
-                }).join('')}
-              </div>
-              <div class="tcl-foot" data-action="open-today">
-                <span>View all tasks</span>
-                <span class="mat sm">arrow_forward</span>
-              </div>
+        <div class="grid">
+          <section class="card span-6" aria-labelledby="ov-workout">
+            <div class="card__head">
+              <h2 class="card__title" id="ov-workout">Workout</h2>
+              ${exercises.length ? `<button type="button" class="card__link" data-action="open-training">See all ${exercises.length}${icon('chevron-right', 'icon--sm')}</button>` : ''}
             </div>
-
-            <!-- WEEKLY CYCLE -->
-            <div class="wc-card">
-              <div class="wc-head">
-                <span class="title">Weekly cycle</span>
-                <span class="sub">2-ON · 1-OFF</span>
-              </div>
-              <div class="wc-days">
-                ${D.cycle.map(c => html`
-                  <div class="wc-day ${c.type} ${c.day === state.todayDay ? 'now' : ''}" data-go-day="${c.day}">
-                    <div class="lbl">D${String(c.day).padStart(2,'0')}</div>
-                    <div class="ic"><span class="mat">${c.icon}</span></div>
-                    <div class="nm">${esc(c.name)}</div>
-                  </div>`).join('')}
-              </div>
-              <div class="wc-metrics">
-                <div class="wc-metric">
-                  <div class="stat-body">
-                    <div class="v">${daysDone}<span class="t"> / ${trainDays}</span></div>
-                    <div class="l">DAYS DONE</div>
+            <ul class="rows">
+              ${exercises.slice(0, 5).map(e => html`
+                <li class="row row--no-lead">
+                  <div class="row__main">
+                    <span class="row__title">${esc(e.name)}</span>
+                    <span class="row__sub">${esc(e.cue)}</span>
                   </div>
-                </div>
-                <div class="wc-metric">
-                  <div class="stat-body">
-                    <div class="v">${trainDays}</div>
-                    <div class="l">TRAIN DAYS</div>
+                  <span class="row__trail">${e.sets} × ${esc(e.reps)}</span>
+                </li>`)}
+            </ul>
+          </section>
+
+          <section class="card span-6" aria-labelledby="ov-meals">
+            <div class="card__head">
+              <h2 class="card__title" id="ov-meals">Meals</h2>
+              <span class="card__meta">${today.calories.toLocaleString('en-US')} kcal</span>
+            </div>
+            <ul class="rows">
+              ${meals.map(m => html`
+                <li class="row">
+                  <span class="row__lead">${esc(m.time)}</span>
+                  <div class="row__main">
+                    <span class="row__title">${esc(m.name)}</span>
+                    <span class="row__sub">${m.protein} g protein</span>
                   </div>
-                </div>
-                <div class="wc-metric">
-                  <div class="stat-body">
-                    <div class="v">${restDays}</div>
-                    <div class="l">REST DAYS</div>
-                  </div>
-                </div>
-                <div class="wc-metric">
-                  <div class="stat-body">
-                    <div class="v">${cyclePct}<span class="t">%</span></div>
-                    <div class="l">CYCLE PROGRESS</div>
-                  </div>
-                  <div class="wc-mini-ring">
-                    <svg viewBox="0 0 32 32">
-                      <circle class="track" cx="16" cy="16" r="13"/>
-                      <circle class="arc" cx="16" cy="16" r="13"
-                        stroke-dasharray="${(2*Math.PI*13).toFixed(2)}"
-                        stroke-dashoffset="${((2*Math.PI*13) * (1 - cyclePct/100)).toFixed(2)}"/>
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- INSIGHTS -->
-            <div class="ins-card">
-              <div class="ins-head">
-                <span class="title">Insights</span>
-              </div>
-              <div class="ins-list">
-                ${insights.map(i => html`
-                  <div class="ins-row ${i.tone}">
-                    <div class="ic"><span class="mat sm">${i.icon}</span></div>
-                    <div class="body">
-                      <div class="ttl">${esc(i.ttl)}</div>
-                      <div class="desc">${esc(i.desc)}</div>
-                    </div>
-                  </div>`).join('')}
-              </div>
-              <div class="ins-foot" data-view="progress">
-                <span>View full analytics</span>
-                <span class="mat sm">arrow_forward</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- BOTTOM ROW: Weight projection + Energy balance + System status -->
-          <div class="cc-bot-row">
-
-            <!-- WEIGHT PROJECTION (compact 24-week trajectory) -->
-            <div class="wp-card">
-              <div class="wp-head">
-                <span class="title">Weight projection</span>
-                <div class="legend">
-                  <span class="item"><span class="dot current"></span>Current</span>
-                  <span class="item"><span class="dot target"></span>Target</span>
-                </div>
-              </div>
-              <div class="wp-sub">${D.status.totalWeeks}-week lean-bulk trajectory</div>
-              ${projectionMiniSVG()}
-            </div>
-
-            <!-- ENERGY BALANCE -->
-            <div class="eb-card">
-              <div class="eb-head">
-                <span class="title">Energy balance</span>
-              </div>
-              <div class="eb-sub">Daily target · +${surplus} kcal surplus</div>
-              <div class="eb-total">
-                <span class="v">${totalKcal.toLocaleString()}</span>
-                <span class="u">KCAL/DAY</span>
-              </div>
-              <div class="eb-bar">
-                <div class="seg bmr" style="flex:${bmr}"></div>
-                <div class="seg act" style="flex:${activity}"></div>
-                <div class="seg sur" style="flex:${surplus}"></div>
-              </div>
-              <div class="eb-rows">
-                <div class="eb-row">
-                  <span class="sw bmr"></span>
-                  <span class="nm">BMR</span>
-                  <span class="v">${bmr.toLocaleString()}</span>
-                </div>
-                <div class="eb-row">
-                  <span class="sw act"></span>
-                  <span class="nm">Activity (TDEE ${tdee.toLocaleString()})</span>
-                  <span class="v">+${activity.toLocaleString()}</span>
-                </div>
-                <div class="eb-row surplus">
-                  <span class="sw sur"></span>
-                  <span class="nm">Lean-bulk surplus</span>
-                  <span class="v">+${surplus}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- SYSTEM STATUS (compact list) -->
-            <div class="ss-card">
-              <div class="ss-head">
-                <span class="title">System status</span>
-              </div>
-              <div class="ss-list">
-                <div class="ss-row training">
-                  <div class="ic"><span class="mat">fitness_center</span></div>
-                  <span class="nm">Training</span>
-                  <span class="stat">${exDoneToday} / ${exTotal || 0}</span>
-                  <span class="badge-status ${exDoneToday === exTotal && exTotal ? 'good' : 'ready'}">${exDoneToday === exTotal && exTotal ? 'DONE' : 'READY'}</span>
-                </div>
-                <div class="ss-row nutrition">
-                  <div class="ic"><span class="mat">restaurant</span></div>
-                  <span class="nm">Nutrition</span>
-                  <span class="stat">${checkedCount > 0 ? '1' : '0'} / 6</span>
-                  <span class="badge-status ${checkedCount > 0 ? 'ontrack' : 'pending'}">${checkedCount > 0 ? 'ON TRACK' : 'PENDING'}</span>
-                </div>
-                <div class="ss-row supplements">
-                  <div class="ic"><span class="mat">medication</span></div>
-                  <span class="nm">Supplements</span>
-                  <span class="stat">0 / ${todaySupps().length}</span>
-                  <span class="badge-status pending">PENDING</span>
-                </div>
-                <div class="ss-row recovery">
-                  <div class="ic"><span class="mat">monitor_weight</span></div>
-                  <span class="nm">Recovery</span>
-                  <span class="stat">${prog.current.toFixed(1)} kg</span>
-                  <span class="badge-status good">GOOD</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- FOOTER BANNER -->
-          <div class="cc-foot-banner">
-            <div class="ic"><span class="mat sm">info</span></div>
-            <div class="copy">
-              <strong>Consistency is the multiplier.</strong> Trust the plan. Build by rep, by meal, by day.
-            </div>
-          </div>
-
+                  <span class="row__trail">${m.calories} kcal</span>
+                </li>`)}
+            </ul>
+            <p class="note">${icon('pill', 'icon--sm')}<span>${esc(suppSummary(today))}</span></p>
+          </section>
         </div>
+
+        <section class="card" aria-labelledby="ov-week">
+          <h2 class="card__title" id="ov-week">This week</h2>
+          ${weekTiles(today.day)}
+        </section>
       `;
     },
 
@@ -669,152 +385,154 @@
     today() {
       const today = trainTypeOf(state.todayDay);
       const meals = D.meals[today.day] || [];
-      const workout = D.workouts[today.type];
+      const workout = D.workouts[today.type] || { exercises: [] };
+      const exercises = workout.exercises;
+      const isTraining = TRAINING_TYPES.includes(today.type);
+      const done = exercises.filter((_, i) => state.exDone[`${today.type}-${i}`]).length;
+      const checklist = todayChecklist();
+      const checked = checklist.filter(t => state.todos[`d${today.day}-${t.id}`]).length;
 
       return html`
-        <div class="briefing ${today.type} fade-in" style="margin-bottom:18px;">
-          <div class="top">
-            <div class="day-glyph"><span class="mat">${today.icon}</span></div>
-            <div class="day-meta">
-              <div class="k">TODAY · DAY ${String(today.day).padStart(2,'0')}</div>
-              <h2>${esc(today.title)}</h2>
-              <div class="tags">
-                ${today.muscles.map(m => `<span class="muscle-chip"><span class="dot"></span>${esc(m)}</span>`).join('')}
-                ${today.supps.map(s => `<span class="badge ${s}">${s.toUpperCase()}</span>`).join('')}
-              </div>
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Day ${today.day} of 7 · ${today.calories.toLocaleString('en-US')} kcal · ${today.protein} g protein</p>
+            <h1 class="page-head__title">Today</h1>
+          </div>
+        </header>
+
+        <section class="panel--inverse" aria-label="Session progress">
+          <div class="panel__main">
+            <p class="panel__kicker">${esc(today.name)}</p>
+            <h2 class="panel__title">${esc(sentenceList(today.muscles))}</h2>
+            <p class="panel__meta">${isTraining ? `${exercises.length} exercises · about ${workout.duration || sessionMinutes(exercises)} min` : 'No lifting today. Walk, stretch and eat to plan.'}</p>
+          </div>
+          ${exercises.length ? html`
+            <div class="panel__side" style="min-width:220px">
+              <p class="panel__figure" aria-live="polite">${done} of ${exercises.length}<small>done</small></p>
+              <div class="bar bar--inverse" style="width:100%"><div class="bar__fill" style="width:${(done / exercises.length) * 100}%"></div></div>
+            </div>` : ''}
+        </section>
+
+        <div class="grid">
+          <section class="card span-7" aria-labelledby="td-workout">
+            <div class="card__head">
+              <h2 class="card__title" id="td-workout">${isTraining ? 'Workout' : 'Recovery'}</h2>
+              ${isTraining ? `<button type="button" class="card__link" data-action="open-training">Form and cues${icon('chevron-right', 'icon--sm')}</button>` : ''}
             </div>
-          </div>
-          <div class="brief-stats">
-            <div class="brief-stat"><div class="lbl">Calories</div><div class="val">${today.calories.toLocaleString()}<span class="unit">kcal</span></div></div>
-            <div class="brief-stat"><div class="lbl">Protein</div><div class="val">${today.protein}<span class="unit">g</span></div></div>
-            <div class="brief-stat"><div class="lbl">Meals</div><div class="val">${meals.length}</div></div>
-            <div class="brief-stat"><div class="lbl">Training</div><div class="val">${workout ? workout.duration : '—'}<span class="unit">${workout ? 'min' : ''}</span></div></div>
-          </div>
+            <div class="rows">
+              ${exercises.map((ex, i) => {
+                const key = `${today.type}-${i}`;
+                return html`
+                  <label class="check">
+                    <input type="checkbox" data-toggle-done="${key}" ${state.exDone[key] ? 'checked' : ''}>
+                    <span class="row__main">
+                      <span class="row__title">${esc(ex.name)}</span>
+                      <span class="row__sub">${esc(ex.group)} · rest ${esc(ex.rest)}</span>
+                    </span>
+                    <span class="row__trail">${ex.sets} × ${esc(ex.reps)}</span>
+                  </label>`;
+              })}
+            </div>
+          </section>
+
+          <section class="card span-5" aria-labelledby="td-check">
+            <div class="card__head">
+              <h2 class="card__title" id="td-check">Checklist</h2>
+              <span class="card__meta">${checked} of ${checklist.length}</span>
+            </div>
+            <div class="rows">
+              ${checklist.map(t => {
+                const key = `d${today.day}-${t.id}`;
+                return html`
+                  <label class="check">
+                    <input type="checkbox" data-todo="${key}" ${state.todos[key] ? 'checked' : ''}>
+                    <span class="row__main">
+                      <span class="row__title">${esc(t.label)}</span>
+                      <span class="row__sub">${esc(t.sub)}</span>
+                    </span>
+                    <span></span>
+                  </label>`;
+              })}
+            </div>
+          </section>
         </div>
 
-        <div class="row-2 fade-in">
-          <div class="card elevated">
-            <div class="head">
-              <span class="mat" style="color:var(--accent)">fitness_center</span>
-              <h3>Today's workout</h3>
-              ${workout ? `<span class="badge train" style="margin-left:auto;">${workout.exercises.length} exercises</span>` : ''}
+        <div class="grid">
+          <section class="card span-7" aria-labelledby="td-meals">
+            <div class="card__head">
+              <h2 class="card__title" id="td-meals">Meals</h2>
+              <button type="button" class="card__link" data-action="open-nutrition">Full menu${icon('chevron-right', 'icon--sm')}</button>
             </div>
-            ${ workout && workout.exercises.length ? html`
-              <div class="today-ex-list">
-                ${workout.exercises.slice(0,5).map((ex, i) => html`
-                  <div class="today-ex-row">
-                    <span class="today-ex-num">${String(i+1).padStart(2,'0')}</span>
-                    <div>
-                      <div class="today-ex-name">${esc(ex.name)}</div>
-                      <div class="today-ex-group">${esc(ex.group)}</div>
-                    </div>
-                    <div class="today-ex-presc">
-                      <div class="today-ex-presc-main">${ex.sets} × ${esc(ex.reps)}</div>
-                      <div class="today-ex-presc-sub">${esc(ex.rest)} rest</div>
-                    </div>
-                  </div>`).join('')}
-                ${workout.exercises.length > 5 ? `<div style="text-align:center; color:var(--text-3); font-size:12px; padding:8px; font-family:var(--f-mono); letter-spacing:0.12em;">+ ${workout.exercises.length - 5} MORE</div>` : ''}
-              </div>
-              <button class="btn" style="margin-top:14px;" data-action="open-training"><span class="mat sm">play_arrow</span> Start workout</button>`
-              : `<div style="padding:14px; color:var(--text-3); font-size:13px;">Rest day — light walk, foam roll, mobility.</div>`
-            }
-          </div>
-
-          <div class="card elevated">
-            <div class="head">
-              <span class="mat" style="color:var(--green)">restaurant</span>
-              <h3>Today's meals</h3>
-              <span class="badge" style="margin-left:auto;">${meals.length} meals</span>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
+            <ul class="rows">
               ${meals.map(m => html`
-                <div style="display:grid; grid-template-columns:30px 1fr auto; gap:10px; align-items:center; padding:8px 4px; border-bottom:1px solid var(--border-soft);">
-                  <div style="width:24px; height:24px; border-radius:8px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; font-family:var(--f-mono); font-size:10px; font-weight:600;">${m.time.slice(0,2)}</div>
-                  <div>
-                    <div style="font-weight:600; color:var(--text-0); font-size:13.5px;">${esc(m.name)}</div>
-                    <div style="font-family:var(--f-mono); font-size:11px; color:var(--text-3); margin-top:2px;">${m.foods.length} items · ${m.time}</div>
+                <li class="row">
+                  <span class="row__lead">${esc(m.time)}</span>
+                  <div class="row__main">
+                    <span class="row__title">${esc(m.name)}</span>
+                    <span class="row__sub">${esc(m.foods.map(f => f.nm).slice(0, 3).join(', '))}${m.foods.length > 3 ? ` and ${m.foods.length - 3} more` : ''}</span>
                   </div>
-                  <div style="text-align:right;">
-                    <div style="font-family:var(--f-display); font-weight:700; color:var(--text-0); font-size:15px;">${m.calories}</div>
-                    <div style="font-family:var(--f-mono); font-size:10.5px; color:var(--green); font-weight:600;">${m.protein} g</div>
-                  </div>
-                </div>`).join('')}
-            </div>
-            <button class="btn ghost" style="margin-top:14px;" data-action="open-nutrition"><span class="mat sm">arrow_forward</span> See full menu</button>
-          </div>
-        </div>
+                  <span class="row__trail">${m.calories} kcal</span>
+                </li>`)}
+            </ul>
+          </section>
 
-        <div class="card elevated mt-18 fade-in">
-          <div class="head">
-            <span class="mat" style="color:var(--violet)">medication</span>
-            <h3>Today's supplements</h3>
-            <span class="badge" style="margin-left:auto;">${todaySupps().length} doses</span>
-          </div>
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:10px;">
-            ${todaySupps().map(s => html`
-              <div style="background:var(--bg-3); border-radius:12px; padding:14px; border-left: 3px solid var(--accent);">
-                <div style="font-family:var(--f-mono); font-size:11px; color:var(--text-3); letter-spacing:0.16em; text-transform:uppercase;">${esc(s.time)}</div>
-                <div style="font-weight:600; color:var(--text-0); font-size:14px; margin-top:4px;">${esc(s.name)}</div>
-                <div style="font-family:var(--f-mono); font-size:12.5px; color:var(--accent); margin-top:4px; font-weight:600;">${esc(s.dose)}</div>
-              </div>`).join('')}
-          </div>
+          <section class="card span-5" aria-labelledby="td-supps">
+            <h2 class="card__title" id="td-supps">Supplements</h2>
+            <ul class="rows">
+              ${todaySupps().map(s => html`
+                <li class="row">
+                  <span class="row__lead">${esc(s.time.split(' ')[0])}</span>
+                  <div class="row__main">
+                    <span class="row__title">${esc(s.name)}</span>
+                    <span class="row__sub">${esc(s.dose)}</span>
+                  </div>
+                  <span></span>
+                </li>`)}
+            </ul>
+            ${today.supps.includes('iron') ? `<p class="note note--warn">${icon('alert', 'icon--sm')}<span>Iron day. Keep dairy, coffee and tea two hours away from the 11:00 dose.</span></p>` : ''}
+          </section>
         </div>
       `;
     },
 
     /* ──────────────────────────────────────── TRAINING */
     training() {
-      const wk = state.activeWorkout;
+      const types = ['push', 'pull', 'legs', 'upper', 'rest'];
+      const wk = types.includes(state.activeWorkout) ? state.activeWorkout : 'push';
       const workout = D.workouts[wk];
       const exercises = workout.exercises;
-      const types = ['push', 'pull', 'legs', 'upper'];
-      const doneCount = exercises.filter((_, i) => state.exDone[`${wk}-${i}`]).length;
-      const pct = exercises.length ? (doneCount / exercises.length) * 100 : 0;
+      const done = exercises.filter((_, i) => state.exDone[`${wk}-${i}`]).length;
+      const minutes = workout.duration || sessionMinutes(exercises);
 
       return html`
-        <div class="view-header fade-in">
-          <div class="vh-title">
-            <h1>Training Plan</h1>
-            <span class="vh-sub">${esc(D.client.name)} · ${esc(D.client.goal)} · ${types.length}-day split</span>
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Four-day split · ${esc(sentenceCase(D.client.goal))}</p>
+            <h1 class="page-head__title">Training</h1>
           </div>
-          <div class="export-group">
-            <button class="export-btn ghost" data-action="export-pdf-training-today" title="Export only the currently selected workout">
-              <span class="mat sm">today</span> Today's PDF
-            </button>
-            <button class="export-btn" data-action="export-pdf-training-week" title="Export the full weekly training plan (all workouts + images)">
-              <span class="mat sm">picture_as_pdf</span> Full plan PDF
-            </button>
+          <div class="page-head__actions">
+            <button type="button" class="btn btn--ghost btn--small" data-action="export-pdf-training-today">${icon('download', 'icon--sm')}This workout</button>
+            <button type="button" class="btn btn--ghost btn--small" data-action="export-pdf-training-week">${icon('download', 'icon--sm')}Full plan</button>
           </div>
+        </header>
+
+        <div class="seg" role="group" aria-label="Workout">
+          ${types.map(t => `<button type="button" class="seg__btn" data-workout="${t}" aria-pressed="${String(t === wk)}">${sentenceCase(t)}</button>`)}
         </div>
 
-        <div class="train-tabs fade-in">
-          ${types.map(t => html`
-            <button class="train-tab ${t} ${t === wk ? 'active' : ''}" data-workout="${t}">
-              <span class="dot"></span>${t.charAt(0).toUpperCase() + t.slice(1)}
-            </button>`).join('')}
-        </div>
-
-        <div class="workout-hero fade-in">
-          <div class="left">
-            <div class="k">DAY · ${esc(wk.toUpperCase())} SESSION</div>
-            <h2>${esc(wk.charAt(0).toUpperCase() + wk.slice(1))} Day</h2>
-            <div class="muscles">
-              ${workout.muscles.map(m => `<span class="muscle-chip"><span class="dot"></span>${esc(m)}</span>`).join('')}
+        <section class="card" aria-labelledby="tr-title">
+          <div class="card__head">
+            <div>
+              <h2 class="card__title" id="tr-title">${esc(sentenceCase(wk))} · ${esc(sentenceList(workout.muscles))}</h2>
+              <p class="card__meta">${exercises.length} exercises · about ${minutes} min</p>
             </div>
+            <span class="card__meta" aria-live="polite">${done} of ${exercises.length} done</span>
           </div>
-          <div class="right">
-            <div class="workout-progress-lbl">Progress</div>
-            <div class="workout-progress">${doneCount}<span class="total"> / ${exercises.length}</span></div>
-            <div class="progress-line"><div class="fill" style="width:${pct}%"></div></div>
-            <div style="display:flex; gap:6px; margin-top:6px;">
-              <span class="badge"><span class="mat sm">schedule</span> ${workout.duration} min</span>
-              <span class="badge train"><span class="mat sm">bolt</span> ${exercises.length} ex</span>
-            </div>
-          </div>
-        </div>
+          <div class="bar"><div class="bar__fill" style="width:${exercises.length ? (done / exercises.length) * 100 : 0}%"></div></div>
+        </section>
 
-        <div class="exercise-list fade-in">
-          ${exercises.map((ex, i) => exerciseCard(ex, wk, i)).join('')}
+        <div class="stack">
+          ${exercises.map((ex, i) => exerciseCard(ex, wk, i))}
         </div>
       `;
     },
@@ -824,249 +542,85 @@
       const day = state.selectedDay;
       const dayMeta = trainTypeOf(day);
       const meals = D.meals[day] || [];
-
-      // macro math for the day's plan
-      const totKcal = dayMeta.calories;
-      const tgtKcal = D.targets.calories;
-      const tgtPct = Math.round((totKcal / tgtKcal) * 100);
+      const kcal = dayMeta.calories;
       const protein = dayMeta.protein;
       const fats = D.targets.fats;
-      const carbs = Math.round((totKcal - protein * 4 - fats * 9) / 4);
-      const pPct = Math.round((protein * 4 / totKcal) * 100);
-      const cPct = Math.round((carbs * 4 / totKcal) * 100);
-      const fPct = Math.round((fats * 9 / totKcal) * 100);
-
-      // hydration — 6 cups × 500 ml = 3 L
-      const cups = state.hydration[day] || 0;
-      const cupMax = 6;
-      const liters = (cups * 0.5).toFixed(1);
-      const hydraPct = Math.min(100, (cups / cupMax) * 100);
-
-      // adherence — from today's checklist
-      const checklist = todayChecklist();
-      const checked = checklist.filter(t => state.todos[`d${day}-${t.id}`]).length;
-      const adhPct = checklist.length ? Math.round((checked / checklist.length) * 100) : 0;
-      const allMeals = meals.length;
-      const mealsDone = 0; // placeholder until per-meal logging exists
-      const suppsCount = todaySupps().length;
-      const suppsDone = 0;
+      const carbs = Math.round((kcal - protein * 4 - fats * 9) / 4);
+      const cups = Math.min(HYDRATION_CUPS, state.hydration[day] || 0);
+      const litres = (cups * 0.5).toFixed(1);
 
       return html`
-        <div class="nut-layout fade-in">
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Seven-day rotation · ${meals.length} meals a day</p>
+            <h1 class="page-head__title">Nutrition</h1>
+          </div>
+          <div class="page-head__actions">
+            <button type="button" class="btn btn--ghost btn--small" data-action="export-pdf-nutrition-today">${icon('download', 'icon--sm')}This day</button>
+            <button type="button" class="btn btn--ghost btn--small" data-action="export-pdf-nutrition-week">${icon('download', 'icon--sm')}Full week</button>
+          </div>
+        </header>
 
-          <!-- ─── LEFT: meals -->
-          <div class="nut-main">
-            <div class="nut-head">
-              <h1>Today's Nutrition</h1>
-              <span class="nut-day-pill">Day ${String(dayMeta.day).padStart(2,'0')} · ${esc(dayMeta.title)}</span>
-              <div class="export-group nh-export">
-                <button class="export-btn ghost" data-action="export-pdf-nutrition-today" title="Export only the selected day">
-                  <span class="mat sm">today</span> Today's PDF
-                </button>
-                <button class="export-btn" data-action="export-pdf-nutrition-week" title="Export the full 7-day nutrition plan">
-                  <span class="mat sm">picture_as_pdf</span> Full plan PDF
-                </button>
-              </div>
-            </div>
+        <div class="seg" role="group" aria-label="Day">
+          ${D.cycle.map(c => `<button type="button" class="seg__btn" data-day-pick="${c.day}" aria-pressed="${String(c.day === day)}">Day ${c.day}<span class="seg__sub"> · ${esc(c.name)}</span></button>`)}
+        </div>
 
-            <!-- day tabs -->
-            <div class="day-tabs">
-              ${D.cycle.map(c => html`
-                <div class="day-tab ${c.day === day ? 'active' : ''}" data-day-pick="${c.day}">
-                  <div class="no">DAY ${String(c.day).padStart(2,'0')}</div>
-                  <div class="nm">${esc(c.name)}</div>
-                </div>`).join('')}
-            </div>
+        <section class="panel--inverse" aria-label="Day ${day} totals">
+          <div class="panel__main">
+            <p class="panel__kicker">Day ${day} · ${esc(dayMeta.name)}</p>
+            <p class="panel__figure">${kcal.toLocaleString('en-US')}<small>kcal</small></p>
+            <p class="panel__meta">${protein} g protein · ${carbs} g carbs · ${fats} g fat</p>
+          </div>
+        </section>
 
-            <!-- meal cards -->
-            <div>
+        <div class="grid">
+          <section class="card span-7" aria-labelledby="nu-meals">
+            <h2 class="card__title" id="nu-meals">Meals</h2>
+            <div class="rows">
               ${meals.map((m, i) => {
                 const key = `d${day}-m${i}`;
                 const open = state.expandedMeals.has(key);
-                const tagCls = m.tag ? tagClass(m.tag) : '';
                 return html`
-                  <div class="mc ${m.type} ${open ? 'open' : ''}" data-meal="${key}">
-                    <div class="mc-row">
-                      <div class="mc-time">
-                        <div class="mc-time-ico"><span class="mat">${mealIcon(m.type)}</span></div>
-                        <div class="mc-time-text">${esc(m.time)}</div>
-                      </div>
-                      <div class="mc-body">
-                        <div class="mc-head-line">
-                          <span class="mc-name">${esc(m.name)}</span>
-                          ${m.tag ? `<span class="mc-tag ${tagCls}">${esc(m.tag)}</span>` : ''}
-                        </div>
-                        <div class="mc-foods">
-                          ${m.foods.slice(0, 4).map(f => html`
-                            <span class="fchip">
-                              <span class="fchip-ico">${f.em}</span>
-                              <span class="fchip-meta">
-                                <span class="fchip-nm">${esc(f.nm)}</span>
-                                <span class="fchip-qty">${esc(f.qty)}</span>
-                              </span>
-                            </span>`).join('')}
-                          ${m.foods.length > 4 ? `<span class="fchip"><span class="fchip-ico" style="background:var(--accent-soft-2); color:var(--accent); font-family:var(--f-mono); font-weight:700; font-size:11px;">+${m.foods.length-4}</span></span>` : ''}
-                        </div>
-                      </div>
-                      <div class="mc-stats">
-                        <div class="mc-kcal">${m.calories}</div>
-                        <div class="mc-kcal-unit">KCAL</div>
-                        <div class="mc-protein">${m.protein}g P</div>
-                      </div>
-                      <button class="mc-toggle" data-meal-toggle="${key}" aria-label="Expand"><span class="mat sm">expand_more</span></button>
-                    </div>
-                    <div class="mc-expand">
-                      ${m.foods.length > 4 ? html`
-                        <div class="mc-foods">
-                          ${m.foods.slice(4).map(f => html`
-                            <span class="fchip">
-                              <span class="fchip-ico">${f.em}</span>
-                              <span class="fchip-meta">
-                                <span class="fchip-nm">${esc(f.nm)}</span>
-                                <span class="fchip-qty">${esc(f.qty)}</span>
-                              </span>
-                            </span>`).join('')}
-                        </div>` : ''}
-                      ${m.notes ? `<div class="mc-notes">${esc(m.notes)}</div>` : ''}
+                  <div class="meal" data-meal="${key}">
+                    <button type="button" class="disclosure meal__toggle" data-meal-toggle="${key}" aria-expanded="${String(open)}" aria-controls="meal-${key}">
+                      <span class="row__lead">${esc(m.time)}</span>
+                      <span class="row__main">
+                        <span class="row__title">${esc(m.name)}${m.tag ? ` <span class="tag">${esc(tagLabel(m.tag))}</span>` : ''}</span>
+                        <span class="row__sub">${m.protein} g protein · ${esc(m.foods.map(f => f.nm).slice(0, 3).join(', '))}${m.foods.length > 3 ? '…' : ''}</span>
+                      </span>
+                      <span class="row__trail">${m.calories} kcal</span>
+                      ${icon('chevron-down', 'icon-chevron')}
+                    </button>
+                    <div class="meal__body" id="meal-${key}"${open ? '' : ' hidden'}>
+                      <ul class="meal__foods">
+                        ${m.foods.map(f => `<li><span>${esc(f.nm)}</span><span class="muted">${esc(f.qty)}</span></li>`)}
+                      </ul>
+                      ${m.notes ? `<p class="note">${icon('info', 'icon--sm')}<span>${esc(m.notes)}</span></p>` : ''}
                     </div>
                   </div>`;
-              }).join('')}
+              })}
             </div>
+          </section>
 
-            <!-- pro tip -->
-            <div class="pro-tip">
-              <div class="ic"><span class="mat">tips_and_updates</span></div>
-              <div class="text">
-                <div class="label">Pro Tip</div>
-                <div class="copy">Focus on hitting your protein target and staying hydrated. Consistency &gt; Perfection.</div>
-              </div>
-            </div>
-          </div>
+          <div class="stack span-5">
+            <section class="card" aria-labelledby="nu-macros">
+              <h2 class="card__title" id="nu-macros">Against daily targets</h2>
+              ${macroBar('Calories', kcal, D.targets.calories, 'kcal')}
+              ${macroBar('Protein', protein, D.targets.protein, 'g')}
+              ${macroBar('Carbs', carbs, D.targets.carbs, 'g')}
+              ${macroBar('Fat', fats, D.targets.fats, 'g')}
+            </section>
 
-          <!-- ─── RIGHT: analytics rail -->
-          <div class="nut-rail">
-
-            <!-- DAY TOTAL -->
-            <div class="rail-card day-total">
-              <div class="rc-head">
-                <span class="rc-title">Day total</span>
-                <span class="rc-info" title="Daily calorie & macro plan for this training day">ⓘ</span>
+            <section class="card" aria-labelledby="nu-water">
+              <div class="card__head">
+                <h2 class="card__title" id="nu-water">Water</h2>
+                <span class="card__meta" aria-live="polite">${litres} of ${D.targets.water} L</span>
               </div>
-              <div class="kcal-big">${totKcal.toLocaleString()}<span class="u">kcal</span></div>
-              <div class="target-line">
-                <span>Target: ${tgtKcal.toLocaleString()} kcal</span>
-                <span class="pct">${tgtPct}%</span>
+              <div class="cups" role="group" aria-label="Glasses of water, 500 ml each">
+                ${Array.from({ length: HYDRATION_CUPS }, (_, i) => `<button type="button" class="cup" data-cup="${day}-${i + 1}" aria-pressed="${String(i < cups)}" aria-label="Glass ${i + 1}, 500 ml">${icon('droplet')}</button>`)}
               </div>
-              <div class="target-bar"><div class="fill" style="width:${Math.min(tgtPct, 100)}%"></div></div>
-
-              <div class="macro-rings">
-                ${macroRing('protein', protein, 'g', pPct)}
-                ${macroRing('carbs', carbs, 'g', cPct)}
-                ${macroRing('fats', fats, 'g', fPct)}
-              </div>
-            </div>
-
-            <!-- HYDRATION -->
-            <div class="rail-card">
-              <div class="rc-head">
-                <span class="rc-title">Hydration</span>
-                <span class="rc-info" title="Target 3 L · click a cup to log 500 ml">ⓘ</span>
-              </div>
-              <div class="hydra-row">
-                <div class="hydra-radial">
-                  <svg viewBox="0 0 60 60">
-                    <circle class="track" cx="30" cy="30" r="25"/>
-                    <circle class="arc" cx="30" cy="30" r="25"
-                      stroke-dasharray="${(2*Math.PI*25).toFixed(2)}"
-                      stroke-dashoffset="${((2*Math.PI*25)*(1 - hydraPct/100)).toFixed(2)}"/>
-                  </svg>
-                  <div class="drop"><span class="mat">water_drop</span></div>
-                </div>
-                <div class="hydra-text">
-                  <div class="big">${liters}L<span class="t"> / ${D.targets.water}L</span></div>
-                  <div class="desc">+ 0.5 L on training days</div>
-                </div>
-              </div>
-              <div class="cup-row">
-                ${Array.from({length: cupMax}, (_, i) => html`
-                  <div class="cup ${i < cups ? 'full' : ''}" data-cup="${day}-${i+1}" title="${(i+1)*500} ml">
-                    <span class="mat sm">water_drop</span>
-                  </div>`).join('')}
-                <button class="cup-add" data-cup-add="${day}" title="Add 500 ml"><span class="mat">add</span></button>
-              </div>
-            </div>
-
-            <!-- KEY NUTRIENTS -->
-            <div class="rail-card">
-              <div class="rc-head">
-                <span class="rc-title">Key nutrients</span>
-                <span class="rc-info" title="Estimated daily totals from this day's meal plan">ⓘ</span>
-              </div>
-              <div class="nutri-grid">
-                <div class="nutri-item fiber">
-                  <div class="top">
-                    <span class="nm">Fiber</span>
-                    <span class="t">${D.targets.fibre}g target</span>
-                  </div>
-                  <div class="v">28<span class="t" style="font-size:11px; color:var(--text-3); margin-left:2px;">g</span></div>
-                  <div class="bar"><div class="fill" style="width:93%"></div></div>
-                </div>
-                <div class="nutri-item sodium">
-                  <div class="top">
-                    <span class="nm">Sodium</span>
-                    <span class="t">&gt; ${D.targets.sodium}g</span>
-                  </div>
-                  <div class="v">3.2<span class="t" style="font-size:11px; color:var(--text-3); margin-left:2px;">g</span></div>
-                  <div class="bar"><div class="fill" style="width:100%"></div></div>
-                </div>
-                <div class="nutri-item caffeine">
-                  <div class="top">
-                    <span class="nm">Caffeine</span>
-                    <span class="t">&lt; ${D.targets.caffeine}mg</span>
-                  </div>
-                  <div class="v">120<span class="t" style="font-size:11px; color:var(--text-3); margin-left:2px;">mg</span></div>
-                  <div class="bar"><div class="fill" style="width:30%"></div></div>
-                </div>
-                <div class="nutri-item sugar">
-                  <div class="top">
-                    <span class="nm">Sugar</span>
-                    <span class="t">no target</span>
-                  </div>
-                  <div class="v">58<span class="t" style="font-size:11px; color:var(--text-3); margin-left:2px;">g</span></div>
-                  <div class="bar"><div class="fill" style="width:55%"></div></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- TODAY ADHERENCE -->
-            <div class="rail-card">
-              <div class="rc-head">
-                <span class="rc-title">Today adherence</span>
-                <span class="rc-info" title="Percentage of daily checklist items completed">ⓘ</span>
-              </div>
-              <div class="adherence">
-                <div class="adherence-left">
-                  <div class="adherence-trophy"><span class="mat sm">emoji_events</span></div>
-                  <div class="adherence-pct">${adhPct}%</div>
-                  <div class="adherence-msg">${adhPct >= 90 ? 'Great job!' : adhPct >= 50 ? 'On track' : 'Just starting'}</div>
-                </div>
-                <div class="adherence-right">
-                  <div class="adh-line">
-                    <span class="check ${mealsDone ? '' : 'off'}"><span class="mat">${mealsDone ? 'check' : 'remove'}</span></span>
-                    <span>Meals ${mealsDone}/${allMeals}</span>
-                  </div>
-                  <div class="adh-line">
-                    <span class="check ${suppsDone ? '' : 'off'}"><span class="mat">${suppsDone ? 'check' : 'remove'}</span></span>
-                    <span>Supplements ${suppsDone}/${suppsCount}</span>
-                  </div>
-                  <div class="adh-line">
-                    <span class="check ${cups >= cupMax ? '' : 'off'}"><span class="mat">${cups >= cupMax ? 'check' : 'remove'}</span></span>
-                    <span>Hydration ${liters}/${D.targets.water}L</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
+              <p class="stat__note">Tap a glass to log it. Add 0.5 L on training days.</p>
+            </section>
           </div>
         </div>
       `;
@@ -1076,345 +630,75 @@
     supplements() {
       const day = state.selectedDay;
       const dayMeta = trainTypeOf(day);
-      const isIronDay = dayMeta.supps.includes('iron');
-      const isMilgaDay = dayMeta.supps.includes('milga');
-      const isD3Day = dayMeta.supps.includes('d3');
-
-      const t = id => !!state.todos[`d${day}-${id}`];
-      const dailyIds = ['creatine', 'omega', 'cazn'];
-      const dailyTaken = dailyIds.filter(t).length;
-      const dailyTotal = dailyIds.length;
-      const ironTaken = t('iron');
-      const cups = state.hydration[day] || 0;
-      const hydraDone = cups >= 6;
-      const hydraLiters = (cups * 0.5).toFixed(1);
+      const has = s => dayMeta.supps.includes(s);
+      // Windows and items that apply to the selected day.
+      const windows = D.supplementsTimeline
+        .filter(w => w.when !== 'midday' || has('iron'))
+        .map(w => ({
+          ...w,
+          items: w.items.filter(it => (it.tag !== 'milga' || has('milga')) && (it.tag !== 'd3' || has('d3'))),
+        }))
+        .filter(w => w.items.length);
 
       return html`
-        <div class="supp-layout fade-in">
-
-          <!-- ─── LEFT: timeline -->
-          <div class="supp-main">
-            <div class="supp-head">
-              <div>
-                <h1>Supplement Timeline</h1>
-                <div class="sub">Timing-safe stack &nbsp;·&nbsp; Research-backed &nbsp;·&nbsp; Built for results</div>
-              </div>
-              <button class="how-btn" data-action="how-it-works">
-                <span class="play-ic"><span class="mat">play_arrow</span></span>
-                How it works
-              </button>
-            </div>
-
-            <!-- day tabs -->
-            <div class="day-tabs">
-              ${D.cycle.map(c => html`
-                <div class="day-tab ${c.day === day ? 'active' : ''}" data-day-pick="${c.day}">
-                  <div class="no">DAY ${String(c.day).padStart(2,'0')}</div>
-                  <div class="nm">${esc(c.name)}</div>
-                </div>`).join('')}
-            </div>
-
-            <!-- coffee timing callout -->
-            <div class="coffee-tip">
-              <div class="ic"><span class="mat">coffee</span></div>
-              <div class="body">
-                <div class="nm">Coffee &amp; tea window</div>
-                <div class="meta">
-                  ${isIronDay
-                    ? html`<strong>Iron day — skip morning coffee.</strong> Defer to <b>after 14:00</b> (≥ 3 h after the 11:00 iron dose). Coffee tannins drop iron absorption by 50–90 %.`
-                    : html`Drink coffee or tea around <b>09:30</b> — ~2 h after breakfast. Avoid pairing it with meals or the Ca-Mg-Zn dose (calcium + tannins block each other).`
-                  }
-                </div>
-              </div>
-            </div>
-
-            <!-- vertical timeline -->
-            <div class="supp-tl">
-
-              ${isMilgaDay ? html`
-              <!-- MORNING (Milga days only) -->
-              <div class="supp-tl-row">
-                <div class="supp-time-col">
-                  <div class="supp-time-circle morning"><span class="mat">wb_sunny</span></div>
-                  <div class="supp-time-label">
-                    <div class="t">07:30</div>
-                    <div class="p">MORNING</div>
-                  </div>
-                </div>
-                <div class="supp-card-v2 morning">
-                  <div class="head">
-                    <span class="mat">wb_sunny</span>
-                    <span class="title">Morning</span>
-                    <span class="sep">·</span>
-                    <span class="context">Breakfast</span>
-                    <span class="badge-status milga">MILGA DAY</span>
-                  </div>
-                  <div class="supp-chips">
-                    <div class="supp-chip-v2 milga">
-                      <div class="ico"><span class="mat">medication</span></div>
-                      <div class="meta">
-                        <div class="nm">Milga Max</div>
-                        <div class="dose">1 tab</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="supp-info-note">
-                    <strong>Milga:</strong> B-complex + Mg + CoQ10
-                    <span class="schedule-tag">ALT DAYS · 4 WK ON / 2 WK OFF</span>
-                  </div>
-                </div>
-              </div>` : ''}
-
-              ${isIronDay ? html`
-              <!-- MIDDAY (Iron days only) -->
-              <div class="supp-tl-row">
-                <div class="supp-time-col">
-                  <div class="supp-time-circle midday"><span class="mat">light_mode</span></div>
-                  <div class="supp-time-label">
-                    <div class="t">11:00</div>
-                    <div class="p">MIDDAY</div>
-                  </div>
-                </div>
-                <div class="supp-card-v2 midday">
-                  <div class="head">
-                    <span class="mat">light_mode</span>
-                    <span class="title">Midday</span>
-                    <span class="sep">·</span>
-                    <span class="context">Iron window</span>
-                    <span class="badge-status iron">IRON DAY</span>
-                  </div>
-                  <div class="supp-chips">
-                    <div class="supp-chip-v2 iron">
-                      <div class="ico"><span class="mat">medication</span></div>
-                      <div class="meta">
-                        <div class="nm">Iron (ferrous sulfate)</div>
-                        <div class="dose">65 mg</div>
-                      </div>
-                    </div>
-                    <div class="supp-chip-v2 vitc">
-                      <div class="ico"><span class="mat">nutrition</span></div>
-                      <div class="meta">
-                        <div class="nm">Vitamin C</div>
-                        <div class="dose">500 mg</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="supp-warn-inline">
-                    <div class="copy">Take with a <strong>250 ml glass of fresh orange juice</strong>. NO dairy, coffee, tea, or calcium 2 h either side.</div>
-                    <button class="more" data-action="supp-safety">Learn more</button>
-                  </div>
-                </div>
-              </div>` : ''}
-
-              <!-- PRE-WORKOUT -->
-              <div class="supp-tl-row">
-                <div class="supp-time-col">
-                  <div class="supp-time-circle preworkout"><span class="mat">bolt</span></div>
-                  <div class="supp-time-label">
-                    <div class="t">16:30</div>
-                    <div class="p">PRE-WORKOUT</div>
-                  </div>
-                </div>
-                <div class="supp-card-v2 preworkout">
-                  <div class="head">
-                    <span class="mat">bolt</span>
-                    <span class="title">Pre-workout</span>
-                    <span class="badge-status daily">DAILY</span>
-                  </div>
-                  <div class="supp-chips">
-                    <div class="supp-chip-v2 creatine">
-                      <div class="ico"><span class="mat">fitness_center</span></div>
-                      <div class="meta">
-                        <div class="nm">Creatine Monohydrate</div>
-                        <div class="dose">5 g</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="supp-info-note">
-                    Take 30–60 min before training. Mix in water, juice, or shake.
-                  </div>
-                </div>
-              </div>
-
-              <!-- EVENING -->
-              <div class="supp-tl-row">
-                <div class="supp-time-col">
-                  <div class="supp-time-circle evening"><span class="mat">nightlight</span></div>
-                  <div class="supp-time-label">
-                    <div class="t">20:00</div>
-                    <div class="p">EVENING</div>
-                  </div>
-                </div>
-                <div class="supp-card-v2 evening">
-                  <div class="head">
-                    <span class="mat">nightlight</span>
-                    <span class="title">Evening</span>
-                    <span class="sep">·</span>
-                    <span class="context">Dinner</span>
-                    <span class="badge-status daily">DAILY</span>
-                  </div>
-                  <div class="supp-chips">
-                    <div class="supp-chip-v2 cazn">
-                      <div class="ico"><span class="mat">medication</span></div>
-                      <div class="meta">
-                        <div class="nm">Calcium-Magnesium-Zinc</div>
-                        <div class="dose">2 caplets</div>
-                      </div>
-                    </div>
-                    <div class="supp-chip-v2 omega">
-                      <div class="ico"><span class="mat">water_drop</span></div>
-                      <div class="meta">
-                        <div class="nm">Omega-3 (fish oil)</div>
-                        <div class="dose">1 softgel</div>
-                      </div>
-                    </div>
-                    ${isD3Day ? html`
-                    <div class="supp-chip-v2 d3">
-                      <div class="ico"><span class="mat">wb_sunny</span></div>
-                      <div class="meta">
-                        <div class="nm">Vitamin D3 5000 IU</div>
-                        <div class="dose">1 softgel</div>
-                      </div>
-                    </div>` : ''}
-                  </div>
-                  ${isD3Day
-                    ? html`<div class="supp-schedule-pill">Vitamin D3 today — sublingual after a fatty meal. <span class="tag">D3 DAY</span></div>`
-                    : html`<div class="supp-info-note" style="margin-top:6px;">Vitamin D3 5 000 IU — 2 × per week only (not today)</div>`
-                  }
-                </div>
-              </div>
-
-            </div>
-
-            <!-- consistency banner -->
-            <div class="consistency-banner">
-              <div class="ic"><span class="mat">info</span></div>
-              <div class="copy">
-                <strong>Consistency &gt; Perfection.</strong> Supplements support your plan — nutrition and training build the results.
-              </div>
-            </div>
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Timed so nothing blocks anything else</p>
+            <h1 class="page-head__title">Supplements</h1>
           </div>
+        </header>
 
-          <!-- ─── RIGHT: rail -->
-          <div class="supp-rail">
+        <div class="seg" role="group" aria-label="Day">
+          ${D.cycle.map(c => `<button type="button" class="seg__btn" data-day-pick="${c.day}" aria-pressed="${String(c.day === day)}">Day ${c.day}<span class="seg__sub"> · ${esc(c.name)}</span></button>`)}
+        </div>
 
-            <!-- Today's Overview -->
-            <div class="rail-card">
-              <div class="rc-head">
-                <span class="rc-title">Today's Overview</span>
-              </div>
-              <div class="today-ov-row ${dailyTaken === dailyTotal ? 'taken' : ''}">
-                <div class="today-ov-ic"><span class="mat sm">medication</span></div>
-                <div class="body">
-                  <div class="nm">Daily supplements</div>
-                  <div class="meta">${dailyTaken} / ${dailyTotal} taken</div>
-                </div>
-                <div class="today-ov-check ${dailyTaken === dailyTotal ? 'on' : ''}">
-                  <span class="mat">${dailyTaken === dailyTotal ? 'check' : 'schedule'}</span>
-                </div>
-              </div>
-              <div class="today-ov-row iron">
-                <div class="today-ov-ic"><span class="mat sm">water_drop</span></div>
-                <div class="body">
-                  <div class="nm">Iron window</div>
-                  <div class="meta">${isIronDay ? (ironTaken ? 'Taken' : 'Scheduled · 11:00') : 'Not today'}</div>
-                </div>
-                <div class="today-ov-check ${ironTaken ? 'on' : ''}">
-                  <span class="mat">${ironTaken ? 'check' : (isIronDay ? 'schedule' : 'remove')}</span>
-                </div>
-              </div>
-              <div class="today-ov-row hydra">
-                <div class="today-ov-ic"><span class="mat sm">water_full</span></div>
-                <div class="body">
-                  <div class="nm">Hydration target</div>
-                  <div class="meta">${hydraLiters} / ${D.targets.water}.0 L</div>
-                </div>
-                <div class="today-ov-check ${hydraDone ? 'on' : ''}">
-                  <span class="mat">${hydraDone ? 'check' : 'schedule'}</span>
-                </div>
-              </div>
+        <p class="note${has('iron') ? ' note--warn' : ''}">${icon(has('iron') ? 'alert' : 'clock', 'icon--sm')}<span>${has('iron')
+          ? 'Iron day: skip the morning coffee. Have coffee or tea after 14:00, at least 3 hours after the 11:00 iron dose.'
+          : 'Coffee or tea around 09:30, two hours after breakfast. Keep it away from meals and the calcium dose.'}</span></p>
+
+        <div class="grid">
+          <section class="card span-7" aria-labelledby="su-day">
+            <div class="card__head">
+              <h2 class="card__title" id="su-day">Day ${day} schedule</h2>
+              <span class="card__meta">${windows.reduce((n, w) => n + w.items.length, 0)} doses</span>
             </div>
+            <ol class="timeline">
+              ${windows.map(w => html`
+                <li class="timeline__window">
+                  <p class="timeline__time">${esc(w.time)}</p>
+                  <div class="timeline__body">
+                    <h3 class="row__title">${esc(w.name)}</h3>
+                    <ul class="rows">
+                      ${w.items.map(it => html`
+                        <li class="row row--no-lead">
+                          <div class="row__main">
+                            <span class="row__title">${esc(it.nm)}</span>
+                            <span class="row__sub">${esc(it.every)}</span>
+                          </div>
+                          <span class="row__trail">${esc(it.dose)}</span>
+                        </li>`)}
+                    </ul>
+                    ${w.note ? `<p class="row__sub">${esc(w.note)}</p>` : ''}
+                  </div>
+                </li>`)}
+            </ol>
+          </section>
 
-            <!-- Key Supplements -->
-            <div class="rail-card">
-              <div class="rc-head">
-                <span class="rc-title">Key Supplements</span>
-              </div>
-              <div>
-                <div class="key-supp-row">
-                  <div class="key-supp-ic creatine"><span class="mat">bolt</span></div>
-                  <div>
-                    <div class="nm">Creatine Monohydrate</div>
-                    <div class="meta">5 g daily · Performance &amp; strength</div>
-                  </div>
-                </div>
-                <div class="key-supp-row">
-                  <div class="key-supp-ic omega"><span class="mat">water_drop</span></div>
-                  <div>
-                    <div class="nm">Omega-3 (Fish Oil)</div>
-                    <div class="meta">1 softgel daily · Heart &amp; joints</div>
-                  </div>
-                </div>
-                <div class="key-supp-row">
-                  <div class="key-supp-ic iron"><span class="mat">medication</span></div>
-                  <div>
-                    <div class="nm">Iron (Ferrous Sulfate)</div>
-                    <div class="meta">65 mg · Iron days only</div>
-                  </div>
-                </div>
-                <div class="key-supp-row">
-                  <div class="key-supp-ic d3"><span class="mat">wb_sunny</span></div>
-                  <div>
-                    <div class="nm">Vitamin D3 5000 IU</div>
-                    <div class="meta">2 × per week (D3 days)</div>
-                  </div>
-                </div>
-                <div class="key-supp-row">
-                  <div class="key-supp-ic milga"><span class="mat">medication</span></div>
-                  <div>
-                    <div class="nm">Milga Max</div>
-                    <div class="meta">1 tab · Alt days · 4 wk on / 2 wk off</div>
-                  </div>
-                </div>
-                <div class="key-supp-row">
-                  <div class="key-supp-ic cazn"><span class="mat">medication</span></div>
-                  <div>
-                    <div class="nm">Ca-Mg-Zn</div>
-                    <div class="meta">2 caplets daily with dinner · Recovery</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div class="stack span-5">
+            <section class="card" aria-labelledby="su-limits">
+              <h2 class="card__title" id="su-limits">Safety limits</h2>
+              ${D.safetyFlags.map(f => html`
+                <div class="note note--warn">${icon('alert', 'icon--sm')}
+                  <span><strong>${esc(f.title)}.</strong> ${esc(f.body)}</span></div>`)}
+            </section>
 
-            <!-- Avoid with Iron -->
-            <div class="avoid-iron">
-              <div class="rc-head">
-                <span class="mat sm">warning</span>
-                <span class="rc-title">Avoid with Iron</span>
-              </div>
-              <div class="tiles">
-                <div class="avoid-tile">
-                  <span class="em">☕</span>
-                  <div class="nm">Coffee</div>
-                </div>
-                <div class="avoid-tile">
-                  <span class="em">🍵</span>
-                  <div class="nm">Tea</div>
-                </div>
-                <div class="avoid-tile">
-                  <span class="em">🥛</span>
-                  <div class="nm">Dairy</div>
-                </div>
-                <div class="avoid-tile">
-                  <span class="em">💊</span>
-                  <div class="nm">Calcium</div>
-                </div>
-              </div>
-              <div class="footnote">
-                Take iron with vitamin C source and away from the above.
-              </div>
-            </div>
-
+            <section class="card" aria-labelledby="su-iron">
+              <h2 class="card__title" id="su-iron">Keep away from iron</h2>
+              <p class="row__sub">Two hours either side of the dose. Take it with vitamin C instead.</p>
+              <ul class="cluster">
+                ${D.avoidWithIron.map(a => `<li class="tag">${esc(a.nm)}</li>`)}
+              </ul>
+            </section>
           </div>
         </div>
       `;
@@ -1422,407 +706,138 @@
 
     /* ──────────────────────────────────────── PROGRESS v2 */
     progress() {
-      const log = state.weightLog;
-      const sorted = [...log].sort((a, b) => a.week - b.week);
-      const start = D.client.weight;
-      const target = D.client.targetWeight;
-      const totalKg = target - start;
-      const latest = sorted.filter(e => e.weight).slice(-1)[0];
-      const current = latest ? +latest.weight : start;
-      const prev = sorted.filter(e => e.weight).slice(-2)[0];
-      const lastDelta = prev && latest ? (+latest.weight - +prev.weight) : null;
-
-      // gain rate over logged weeks
-      let gainRate = null;
-      const withW = sorted.filter(e => e.weight);
-      if (withW.length >= 2) {
-        const first = withW[0], last = withW[withW.length - 1];
-        const span = last.week - first.week;
-        if (span > 0) gainRate = ((+last.weight - +first.weight) / span);
-      }
-
-      // estimated completion (use real rate if available, else plan target rate)
+      const logged = state.weightLog.filter(e => typeof e.weight === 'number').sort((a, b) => a.week - b.week);
+      const prog = weightProgress();
+      const rate = gainRate(logged);
+      const band = rate == null ? null : rate < D.targets.weeklyGain.min ? 'slow' : rate > D.targets.weeklyGain.max ? 'fast' : 'ok';
+      const gained = prog.current - prog.start;
+      const remaining = Math.max(0, prog.target - prog.current);
       const planRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
-      const effectiveRate = (gainRate && gainRate > 0) ? gainRate : planRate;
-      const remainingKg = Math.max(0, target - current);
-      const estWeeks = effectiveRate > 0 ? Math.ceil(remainingKg / effectiveRate) : null;
-      const estDate = new Date();
-      estDate.setDate(estDate.getDate() + (estWeeks || 0) * 7);
-      const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-      const estStr = estWeeks != null ? `${MON[estDate.getMonth()]} ${estDate.getDate()}, ${estDate.getFullYear()}` : '—';
-
-      const doneKg = Math.max(0, current - start);
-      const pct = totalKg > 0 ? Math.min(100, (doneKg / totalKg) * 100) : 0;
-
-      // status interpretation
-      const status = (() => {
-        if (!withW.length)        return { tone: 'neu',  kicker: 'Ready to begin', msg: 'Log your first weigh-in to start tracking.', praise: null };
-        if (gainRate == null)     return { tone: 'neu',  kicker: 'Building data', msg: 'Log a second week to compute your gain rate.', praise: null };
-        if (gainRate < 0.10)      return { tone: 'slow', kicker: 'Below target rate', msg: 'Add 200 kcal — see the adjustment guide below.', praise: null };
-        if (gainRate <= 0.40)     return { tone: 'ok',   kicker: "You're on track!", msg: "Keep going — you're building consistency and results.", praise: "You're in the optimal gain range." };
-        if (gainRate <= 0.50)     return { tone: 'ok',   kicker: 'Slightly above target', msg: 'Acceptable for a beginner. Hold for another week.', praise: null };
-        return                             { tone: 'warn', kicker: 'Gaining too fast', msg: 'Remove 200 kcal — see the adjustment guide below.', praise: null };
-      })();
-
-      // KPI delta strings
-      const currentDelta = lastDelta != null
-        ? `${lastDelta > 0 ? '↑' : '↓'} ${Math.abs(lastDelta).toFixed(1)} kg vs last week`
-        : 'no comparison yet';
-      const gainRateText = gainRate != null ? gainRate.toFixed(2) : '—';
-      const gainRateMeta = gainRate == null ? 'log 2 weeks' :
-        gainRate < 0.10 ? 'Below target' :
-        gainRate <= 0.40 ? 'On track' :
-        gainRate <= 0.50 ? 'Slightly above' : 'Too fast';
-      const gainRateClass = gainRate == null ? '' :
-        gainRate >= 0.10 && gainRate <= 0.40 ? 'accent' :
-        gainRate < 0.10 ? 'neg' : 'pos';
-
-      // build 8-week grid with derived data
-      const startDate = new Date(D.client.startDate);
-      const totalWeeks = D.status.totalWeeks;
-      const weeks = Array.from({length: 8}, (_, i) => {
-        const wkNum = i + 1;
-        const d = new Date(startDate);
-        d.setDate(d.getDate() + (wkNum - 1) * 7);
-        const dateStr = `${MON[d.getMonth()]} ${d.getDate()}`;
-        const entry = log.find(e => e.week === wkNum);
-        const prevEntry = log.find(e => e.week === wkNum - 1);
-        const delta = (entry && prevEntry && entry.weight && prevEntry.weight)
-          ? (+entry.weight - +prevEntry.weight) : null;
-        return { wkNum, dateStr, entry, delta };
-      });
-      const nextWeek = (withW.length || 0) + 1;
-
-      // Insights
-      const checkPct = todoCompliance();
-      const totalCups = Object.values(state.hydration).reduce((s, c) => s + c, 0);
-      const hydraDaysHit = Object.values(state.hydration).filter(c => c >= 6).length;
-
-      const insights = [];
-      if (withW.length) {
-        if (gainRate != null && gainRate >= 0.25 && gainRate <= 0.40) {
-          insights.push({ tone: 'ok',   icon: 'verified',     ttl: 'On track',          desc: 'Your weekly gain rate is perfect.' });
-        } else if (gainRate != null && gainRate < 0.25) {
-          insights.push({ tone: 'warn', icon: 'trending_down',ttl: 'Below target',      desc: `Average ${gainRate.toFixed(2)} kg/wk vs 0.25–0.4 target.` });
-        } else if (gainRate != null) {
-          insights.push({ tone: 'warn', icon: 'trending_up',  ttl: 'Above target',      desc: `Average ${gainRate.toFixed(2)} kg/wk — consider reducing intake.` });
-        }
-      } else {
-        insights.push({ tone: 'info', icon: 'info', ttl: 'Ready to begin', desc: 'Log your first weight to populate insights.' });
-      }
-      insights.push({ tone: 'info', icon: 'water_drop', ttl: 'Hydration', desc: hydraDaysHit ? `Hit 3 L on ${hydraDaysHit} day${hydraDaysHit>1?'s':''}.` : 'No water logged yet this week.' });
-      insights.push({ tone: 'good', icon: 'fact_check', ttl: 'Daily checklist', desc: checkPct ? `${checkPct}% complete today.` : 'Tick today\'s items on Overview.' });
-      insights.push({ tone: 'info', icon: 'flag',       ttl: 'Projected goal date', desc: estStr });
+      const weeksLeft = Math.ceil(remaining / (rate > 0 ? rate : planRate));
+      const eta = new Date();
+      eta.setDate(eta.getDate() + weeksLeft * 7);
+      const etaStr = eta.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+      const guide = [
+        { key: 'slow', title: 'Too slow', range: `Under ${D.targets.weeklyGain.min} kg a week`, action: 'Add 200 kcal a day: a banana and a tablespoon of olive oil.' },
+        { key: 'ok', title: 'On track', range: `${D.targets.weeklyGain.min}–${D.targets.weeklyGain.max} kg a week`, action: 'Change nothing. Keep training and eating to plan.' },
+        { key: 'fast', title: 'Too fast', range: `Over ${D.targets.weeklyGain.max} kg a week`, action: 'Remove 200 kcal a day: one portion of rice or peanut butter.' },
+      ];
 
       return html`
-        <div class="prog-layout fade-in">
-
-          <!-- HEAD -->
-          <div class="prog-head">
-            <div>
-              <h1>Your Progress</h1>
-              <div class="sub">Track your journey. Stay consistent. Get results.</div>
-            </div>
-            <div class="actions">
-              <span class="prog-pill"><span class="mat">date_range</span> 8 Weeks</span>
-              <button class="prog-pill" data-action="export-progress"><span class="mat">file_download</span> Export</button>
-            </div>
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Weekly weigh-ins · goal ${prog.target} kg</p>
+            <h1 class="page-head__title">Progress</h1>
           </div>
-
-          <!-- KPI ROW -->
-          <div class="prog-kpi-row">
-            <div class="prog-kpi">
-              <div class="ic"><span class="mat">monitor_weight</span></div>
-              <div class="body">
-                <div class="lbl">Current weight</div>
-                <div class="val">${current.toFixed(1)}<span class="u">kg</span></div>
-                <div class="meta ${lastDelta == null ? '' : (lastDelta < 0 ? 'neg' : 'pos')}">${esc(currentDelta)}</div>
-              </div>
-            </div>
-            <div class="prog-kpi">
-              <div class="ic"><span class="mat">target</span></div>
-              <div class="body">
-                <div class="lbl">Target weight</div>
-                <div class="val">${target.toFixed(1)}<span class="u">kg</span></div>
-                <div class="meta">Goal weight</div>
-              </div>
-            </div>
-            <div class="prog-kpi">
-              <div class="ic"><span class="mat">trending_up</span></div>
-              <div class="body">
-                <div class="lbl">Weekly gain rate</div>
-                <div class="val">${gainRateText}${gainRate != null ? '<span class="u">kg / wk</span>' : ''}</div>
-                <div class="meta ${gainRateClass}">${esc(gainRateMeta)}</div>
-              </div>
-            </div>
-            <div class="prog-kpi">
-              <div class="ic"><span class="mat">event</span></div>
-              <div class="body">
-                <div class="lbl">Est. completion</div>
-                <div class="val">${estWeeks != null ? estWeeks : '—'}${estWeeks != null ? '<span class="u">weeks</span>' : ''}</div>
-                <div class="meta">${esc(estStr)}</div>
-              </div>
-            </div>
+          <div class="page-head__actions">
+            <button type="button" class="btn btn--ghost btn--small" data-action="export-progress">${icon('download', 'icon--sm')}Export CSV</button>
+            <button type="button" class="btn btn--primary btn--small" data-action="log-weight">${icon('plus', 'icon--sm')}Log weight</button>
           </div>
+        </header>
 
-          <!-- MAIN ROW: chart + goal radial -->
-          <div class="prog-main-row">
+        ${state.isSample ? sampleNote() : ''}
 
-            <div class="prog-chart">
-              <div class="head">
-                <h3>Weight Trend</h3>
-                <span class="unit-picker">kg <span class="mat sm">expand_more</span></span>
-              </div>
-              <div class="legend">
-                <span class="item"><span class="swatch"></span> Actual</span>
-                <span class="item"><span class="swatch trend"></span> Trend</span>
-                <span class="item"><span class="swatch goal"></span> Goal</span>
-              </div>
-              ${progressChartSVG()}
-            </div>
-
-            <div class="prog-goal-card">
-              <h3>Goal Progress</h3>
-              <div class="top-row">
-                <div class="prog-radial">
-                  <svg viewBox="0 0 120 120">
-                    <defs>
-                      <linearGradient id="progGoalGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="#CBFF4D"/>
-                        <stop offset="100%" stop-color="#A9E22E"/>
-                      </linearGradient>
-                    </defs>
-                    <circle class="track" cx="60" cy="60" r="50"/>
-                    <circle class="arc" cx="60" cy="60" r="50"
-                      stroke-dasharray="${(2*Math.PI*50).toFixed(2)}"
-                      stroke-dashoffset="${((2*Math.PI*50) * (1 - pct/100)).toFixed(2)}"/>
-                  </svg>
-                  <div class="inner">
-                    <div class="pct">${pct.toFixed(0)}<span class="sm">%</span></div>
-                    <div class="pct-lbl">of goal</div>
-                  </div>
-                </div>
-                <div class="copy">
-                  <div class="status-line ${status.tone === 'ok' ? '' : status.tone}">${esc(status.kicker)}</div>
-                  <div class="msg">${esc(status.msg)}</div>
-                </div>
-              </div>
-
-              <div class="prog-goal-stats">
-                <div class="prog-goal-stat"><span class="l">Weight progress</span><span class="v">${doneKg.toFixed(1)} kg</span></div>
-                <div class="prog-goal-stat"><span class="l">Remaining</span><span class="v">${remainingKg.toFixed(1)} kg</span></div>
-                <div class="prog-goal-stat"><span class="l">To goal</span><span class="v">${estWeeks != null ? estWeeks + ' weeks' : '—'}</span></div>
-              </div>
-
-              ${status.praise ? html`
-                <div class="prog-praise">
-                  <div class="star"><span class="mat">star</span></div>
-                  <div>
-                    <div class="t">Great job!</div>
-                    <div class="m">${esc(status.praise)}</div>
-                  </div>
-                </div>` : ''}
-            </div>
+        <section class="panel--inverse" aria-label="Weight summary">
+          <div class="panel__main">
+            <p class="panel__kicker">Current weight</p>
+            <p class="panel__figure">${prog.current.toFixed(1)}<small>kg</small></p>
+            <p class="panel__meta">${gained >= 0 ? '+' : '−'}${Math.abs(gained).toFixed(1)} kg since the start · ${remaining.toFixed(1)} kg to go${remaining > 0 ? ` · at this rate, ${etaStr}` : ''}</p>
           </div>
-
-          <!-- CHECK-IN ROW: weeks + insights -->
-          <div class="prog-checkin-row">
-
-            <div class="prog-checkin">
-              <div class="head">
-                <h3>Weekly Check-ins</h3>
-              </div>
-              <div class="prog-week-grid">
-                ${weeks.map(w => {
-                  const isLogged = w.entry && w.entry.weight;
-                  const isCurrent = w.wkNum === nextWeek && !isLogged;
-                  const isUpcoming = w.wkNum > nextWeek;
-                  const cls = isCurrent ? 'current' : isUpcoming ? 'upcoming' : '';
-                  return html`
-                    <div class="prog-week ${cls}">
-                      <div class="wk">W${w.wkNum}</div>
-                      <div class="date">${esc(w.dateStr)}</div>
-                      ${isLogged ? html`
-                        <div class="wt">${(+w.entry.weight).toFixed(1)} kg</div>
-                        <div class="check-pill"><span class="mat">check</span></div>
-                        ${w.delta != null ? `<div class="delta ${w.delta >= 0 ? 'pos' : 'neg'}">${w.delta >= 0 ? '+' : ''}${w.delta.toFixed(1)} kg</div>` : ''}
-                      ` : isCurrent ? html`
-                        <div class="wt-placeholder">—</div>
-                        <div class="pill">Current</div>
-                      ` : html`
-                        <div class="wt-placeholder">—</div>
-                        <div class="upcoming-lbl">Upcoming</div>
-                      `}
-                    </div>`;
-                }).join('')}
-              </div>
-              <div class="foot">
-                <div class="copy">Log your weight every week on the same day, same time, same conditions.</div>
-                <button class="btn log-btn" data-action="log-weight"><span class="mat sm">add</span> Log Weight</button>
-              </div>
-            </div>
-
-            <div class="prog-insights">
-              <svg class="target-bg" viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="80" fill="none" stroke="#CBFF4D" stroke-width="1.5"/>
-                <circle cx="100" cy="100" r="58" fill="none" stroke="#CBFF4D" stroke-width="1.5"/>
-                <circle cx="100" cy="100" r="36" fill="none" stroke="#CBFF4D" stroke-width="1.5"/>
-                <circle cx="100" cy="100" r="14" fill="#CBFF4D" opacity="0.45"/>
-                <path d="M 30 30 L 96 96" stroke="#CBFF4D" stroke-width="3" stroke-linecap="round"/>
-                <path d="M 96 96 l -10 -2 l 2 10" fill="#CBFF4D"/>
-              </svg>
-              <h3>Insights</h3>
-              ${insights.map(i => html`
-                <div class="prog-insight-row ${i.tone}">
-                  <div class="ic"><span class="mat sm">${i.icon}</span></div>
-                  <div class="body">
-                    <div class="ttl">${esc(i.ttl)}</div>
-                    <div class="desc">${esc(i.desc)}</div>
-                  </div>
-                </div>`).join('')}
-            </div>
+          <div class="panel__side" style="min-width:240px">
+            <p class="panel__meta">${prog.start} kg → ${prog.target} kg</p>
+            <div class="bar bar--inverse" style="width:100%"><div class="bar__fill" style="width:${prog.pct}%"></div></div>
           </div>
+        </section>
 
-          <!-- ADJUSTMENT GUIDE -->
-          <div class="prog-adjust-card">
-            <div class="head">
-              <h3>Adjustment Guide</h3>
-              <span class="sub">After 2 weeks of data</span>
+        <div class="grid">
+          <section class="card span-8" aria-labelledby="pr-chart">
+            <div class="card__head">
+              <h2 class="card__title" id="pr-chart">Weight</h2>
+              <span class="card__meta">${rate == null ? 'Log two weeks to see your rate' : `${rate.toFixed(2)} kg a week`}</span>
             </div>
-            <div class="prog-adjust-grid">
-              <div class="prog-adjust-cell slow">
-                <div>
-                  <div class="when">If you gain</div>
-                  <div class="rate">&lt; 0.1 kg / wk</div>
-                </div>
-                <div class="right">
-                  <div class="arrow-line">→ Add 200 kcal</div>
-                  <div class="ex">Example: Banana + 1 tbsp olive oil</div>
-                </div>
-              </div>
-              <div class="prog-adjust-cell ok">
-                <div>
-                  <div class="when">If you gain</div>
-                  <div class="rate">0.25–0.4 kg / wk</div>
-                </div>
-                <div class="right">
-                  <div class="arrow-line">→ Keep going</div>
-                  <div class="ex">You're in the optimal range.</div>
-                </div>
-              </div>
-              <div class="prog-adjust-cell fast">
-                <div>
-                  <div class="when">If you gain</div>
-                  <div class="rate">&gt; 0.5 kg / wk</div>
-                </div>
-                <div class="right">
-                  <div class="arrow-line">→ Remove 200 kcal</div>
-                  <div class="ex">Example: Remove rice or PB</div>
-                </div>
-              </div>
-            </div>
-          </div>
+            ${weightChartSVG(logged)}
+            <p class="chart-key"><span class="chart-key__line"></span>Logged <span class="chart-key__line chart-key__line--plan"></span>Plan, ${planRate.toFixed(2)} kg a week</p>
+          </section>
 
-          <div class="prog-foot-tag">
-            Consistency is the multiplier. <span class="accent">Trust the plan.</span> Build by rep, by meal, by day.
-          </div>
-
+          <section class="card span-4" aria-labelledby="pr-log">
+            <h2 class="card__title" id="pr-log">Weigh-ins</h2>
+            ${logged.length ? html`
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th scope="col">Week</th><th scope="col">Date</th><th scope="col">kg</th><th scope="col">Change</th></tr></thead>
+                  <tbody>
+                    ${logged.map((e, i) => {
+                      const d = i ? e.weight - logged[i - 1].weight : null;
+                      return `<tr data-testid="weight-row"><td>${e.week}</td><td>${esc(shortDate(e.date))}</td><td>${e.weight.toFixed(1)}</td><td class="muted">${d == null ? '—' : `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}`}</td></tr>`;
+                    })}
+                  </tbody>
+                </table>
+              </div>` : '<p class="row__sub">No weigh-ins yet. Weigh yourself once a week, same day, same time, before breakfast.</p>'}
+          </section>
         </div>
+
+        <section aria-labelledby="pr-guide" class="stack">
+          <h2 class="card__title" id="pr-guide">What to change</h2>
+          <div class="grid">
+            ${guide.map(g => html`
+              <div class="card span-4${g.key === band ? ' card--current' : ''}">
+                <div class="card__head">
+                  <h3 class="card__title">${g.title}</h3>
+                  ${g.key === band ? '<span class="tag tag--ink">You are here</span>' : ''}
+                </div>
+                <p class="stat__note">${esc(g.range)}</p>
+                <p>${esc(g.action)}</p>
+              </div>`)}
+          </div>
+        </section>
       `;
     },
 
     /* ──────────────────────────────────────── SWAPS */
     swaps() {
+      const pairs = [
+        ['Iron + vitamin C', 'Orange, lemon or guava with foul: 2–4× more iron absorbed.'],
+        ['Vitamin D3 + fat', 'Eggs or olive oil at dinner. D3 is fat-soluble.'],
+        ['Olive oil + raw vegetables', 'Helps absorb vitamins A and K from greens.'],
+        ['Creatine + carbs', 'Banana, oats or dates. The insulin response helps uptake.'],
+      ];
       return html`
-        <div class="section-head" style="margin-top:0;">
-          <h2>Food swaps</h2>
-          <span class="sub">Same macros · any item in the row works</span>
-        </div>
-        <div class="fade-in">
+        <header class="page-head">
+          <div>
+            <p class="page-head__context">Same macros, different food</p>
+            <h1 class="page-head__title">Food swaps</h1>
+          </div>
+        </header>
+
+        <div class="grid">
           ${D.swaps.map(s => html`
-            <div class="swap-section ${s.group}">
-              <div class="head">
-                <span class="pill">${esc(s.label)}</span>
-                <span class="qty">${esc(s.qty)}</span>
+            <section class="card span-6" aria-labelledby="sw-${s.group}">
+              <div class="card__head">
+                <h2 class="card__title" id="sw-${s.group}">${esc(s.label)}</h2>
+                <span class="card__meta">${esc(s.qty)}</span>
               </div>
-              <div class="swap-grid">
-                ${s.items.map(it => html`
-                  <div class="swap-tile" tabindex="0">
-                    <span class="em">${it.em}</span>
-                    <div class="nm">${esc(it.nm)}</div>
-                    <div class="meta">${esc(it.meta)}</div>
-                  </div>`).join('')}
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th scope="col" class="sticky">Food</th><th scope="col">Equal amount</th></tr></thead>
+                  <tbody>
+                    ${s.items.map(it => `<tr><th scope="row" class="sticky">${esc(it.nm)}</th><td>${esc(it.meta)}</td></tr>`)}
+                  </tbody>
+                </table>
               </div>
-            </div>`).join('')}
+            </section>`)}
         </div>
 
-        <div class="card elevated mt-18">
-          <div class="head">
-            <span class="mat" style="color:var(--green)">restaurant</span>
-            <h3>Pair these for better absorption</h3>
+        <section class="card" aria-labelledby="sw-pairs">
+          <h2 class="card__title" id="sw-pairs">Pairings that help absorption</h2>
+          <div class="tiles tiles--4">
+            ${pairs.map(([t, d]) => `<div class="tile"><span class="tile__value">${esc(t)}</span><span class="row__sub">${esc(d)}</span></div>`)}
           </div>
-          <div class="row-2">
-            <div style="padding:14px; background:var(--bg-3); border-radius:12px; border-left:3px solid var(--green);">
-              <div style="font-weight:600; color:var(--text-0); margin-bottom:4px;">Iron + Vitamin C</div>
-              <div style="font-size:13px; color:var(--text-2);">Orange · lemon · guava with foul = 2–4× iron absorption.</div>
-            </div>
-            <div style="padding:14px; background:var(--bg-3); border-radius:12px; border-left:3px solid var(--amber);">
-              <div style="font-weight:600; color:var(--text-0); margin-bottom:4px;">D3 + dietary fat</div>
-              <div style="font-size:13px; color:var(--text-2);">Eggs · olive oil at dinner. D3 is fat-soluble.</div>
-            </div>
-            <div style="padding:14px; background:var(--bg-3); border-radius:12px; border-left:3px solid var(--blue);">
-              <div style="font-weight:600; color:var(--text-0); margin-bottom:4px;">Olive oil + raw veg</div>
-              <div style="font-size:13px; color:var(--text-2);">Boosts vitamin K + A uptake from greens.</div>
-            </div>
-            <div style="padding:14px; background:var(--bg-3); border-radius:12px; border-left:3px solid var(--accent);">
-              <div style="font-weight:600; color:var(--text-0); margin-bottom:4px;">Creatine + carbs</div>
-              <div style="font-size:13px; color:var(--text-2);">Banana · oats · dates. Insulin pulse improves muscle uptake.</div>
-            </div>
-          </div>
-        </div>
+        </section>
       `;
     },
 
   };
 
-  /* ──────────────────────────────────────── derived stats from state */
-  function exDoneCount() {
-    return Object.values(state.exDone).filter(Boolean).length;
-  }
-  function exTotalCount() {
-    return ['push','pull','legs','upper'].reduce((s, t) => s + D.workouts[t].exercises.length, 0);
-  }
-  function todoCompliance() {
-    // ratio of checked todos vs total over all logged days (simple aggregate)
-    const today = trainTypeOf(state.todayDay);
-    const list = todayChecklist();
-    const checked = list.filter(t => state.todos[`d${today.day}-${t.id}`]).length;
-    return list.length ? Math.round((checked / list.length) * 100) : 0;
-  }
-  function weeklyGain() {
-    if (state.weightLog.length < 2) return null;
-    const sorted = [...state.weightLog].sort((a,b) => a.week - b.week);
-    const first = sorted[0], last = sorted[sorted.length-1];
-    const span = last.week - first.week;
-    return span > 0 ? +((last.weight - first.weight) / span).toFixed(2) : null;
-  }
-  function kpiStats() {
-    const exDone = exDoneCount();
-    const exTotal = exTotalCount();
-    const gain = weeklyGain();
-    const compliance = todoCompliance();
-    const hasWeight = state.weightLog.length > 0;
-    return [
-      { icon: 'local_fire_department',    label: 'Avg daily calories', value: '—',                                unit: 'kcal',   sub: 'log meals to track' },
-      { tone:'gn', icon: 'egg',           label: 'Protein consistency', value: '—',                               unit: '%',      sub: 'log meals to track' },
-      { tone:'bl', icon: 'fitness_center',label: 'Exercises completed', value: `${exDone} / ${exTotal}`,          unit: '',       progress: exTotal ? (exDone/exTotal)*100 : 0 },
-      { tone:'cy', icon: 'water_drop',    label: 'Daily checklist',     value: `${compliance}`,                   unit: '%',      progress: compliance },
-      { tone:'vi', icon: 'medication',    label: 'Supplement compliance', value: '—',                             unit: '%',      sub: 'track daily to populate' },
-      { tone:'am', icon: 'monitor_weight',label: 'Avg weekly gain',     value: gain != null ? `${gain}` : '—',    unit: gain != null ? 'kg' : '', sub: 'target 0.25–0.4' },
-      { tone:'gn', icon: 'event_available',label:'Gym attendance',      value: hasWeight ? `${state.weightLog.length}` : '0', unit: 'wk', sub: 'weeks logged' },
-      { tone:'rd', icon: 'bedtime',       label: 'Avg sleep',           value: '—',                               unit: 'h',      sub: 'manual log soon' },
-    ];
-  }
 
   /* ──────────────────────────────────────── helper data fns */
   function todayChecklist() {
@@ -1852,254 +867,105 @@
     return supps;
   }
 
-  function mealIcon(type) {
-    return ({
-      breakfast: 'wb_sunny',
-      snack: 'nutrition',
-      lunch: 'restaurant',
-      preworkout: 'bolt',
-      postworkout: 'local_drink',
-      dinner: 'nightlight',
-    })[type] || 'restaurant';
-  }
-  function timeIcon(when) {
-    return ({
-      morning: 'wb_sunny',
-      midday: 'nutrition',
-      lunch: 'restaurant',
-      preworkout: 'bolt',
-      postworkout: 'local_drink',
-      evening: 'nightlight',
-    })[when] || 'schedule';
-  }
-  function tagClass(tag) {
-    const t = tag.toLowerCase();
-    if (t.includes('iron')) return 'iron';
-    if (t.includes('d3')) return 'd3';
-    if (t.includes('milga')) return 'milga';
-    if (t.includes('creat')) return 'create';
-    if (t.includes('omega')) return 'omega';
-    if (t.includes('no dairy')) return 'iron';
-    if (t.includes('free')) return 'milga';
-    if (t.includes('big')) return 'd3';
-    return '';
+
+  /** Four weeks of sample weigh-ins, inside the plan's 0.25–0.40 kg/week range.
+   *  Dated 28, 21, 14 and 7 days before `today`. Never written to storage. */
+  function seedWeightLog(today) {
+    const weights = [61.0, 61.3, 61.7, 62.0];
+    return weights.map((weight, i) => {
+      const d = new Date(today);
+      d.setDate(d.getDate() - 7 * (weights.length - i));
+      return { week: i + 1, date: d.toISOString().slice(0, 10), weight, note: '', sample: true };
+    });
   }
 
-  function seedWeightLog() {
-    // No seeded history — Azazy hasn't started the plan yet.
-    return [];
-  }
 
-  /* compact projection chart for Overview bottom row */
-  function projectionMiniSVG() {
-    const start = D.client.weight;
-    const target = D.client.targetWeight;
-    const totalWk = D.status.totalWeeks;
-    const w = 360, h = 140, pad = { l: 28, r: 16, t: 18, b: 24 };
-    const innerW = w - pad.l - pad.r;
-    const innerH = h - pad.t - pad.b;
 
-    const yMin = Math.floor(start - 2);
-    const yMax = Math.ceil(target + 1);
-    const yToPx = v => pad.t + innerH * (1 - (v - yMin) / (yMax - yMin));
-    const xToPx = wk => pad.l + innerW * (wk / totalWk);
-
-    const yTicks = [start, Math.round((start + target) / 2), target];
-    const xTicks = [0, Math.round(totalWk / 4), Math.round(totalWk / 2), Math.round(totalWk * 3 / 4), totalWk];
-
-    const startX = xToPx(0), startY = yToPx(start);
-    const endX = xToPx(totalWk), endY = yToPx(target);
-
-    return html`
-      <svg class="wp-chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
-        <!-- subtle grid -->
-        ${yTicks.map(v => `<line x1="${pad.l}" y1="${yToPx(v)}" x2="${w - pad.r}" y2="${yToPx(v)}" stroke="#ffffff08" stroke-dasharray="2 4"/>`).join('')}
-        <!-- y-axis labels -->
-        ${yTicks.map(v => `<text x="${pad.l - 6}" y="${yToPx(v) + 4}" text-anchor="end" fill="#6F6759" font-size="9" font-family="Space Mono">${v}</text>`).join('')}
-        <!-- x-axis labels -->
-        ${xTicks.map(wk => `<text x="${xToPx(wk)}" y="${h - pad.b + 16}" text-anchor="middle" fill="#6F6759" font-size="9" font-family="Space Mono">WK${wk}</text>`).join('')}
-        <!-- projection line -->
-        <line x1="${startX}" y1="${startY}" x2="${endX}" y2="${endY}"
-              stroke="#CBFF4D" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 5" opacity="0.7"/>
-        <!-- current point -->
-        <circle cx="${startX}" cy="${startY}" r="5" fill="#5BA8F5" stroke="#15120E" stroke-width="2.5"/>
-        <text x="${startX}" y="${startY - 12}" text-anchor="middle" fill="#F4F1EA" font-size="10" font-family="Archivo" font-weight="700">${start}</text>
-        <!-- target point -->
-        <circle cx="${endX}" cy="${endY}" r="5" fill="#CBFF4D" stroke="#15120E" stroke-width="2.5"/>
-        <text x="${endX}" y="${endY - 12}" text-anchor="middle" fill="#CBFF4D" font-size="10" font-family="Archivo" font-weight="700">${target}</text>
-      </svg>
-    `;
-  }
-
-  function projectionChartSVG() {
-    const prog = weightProgress();
-    const total = D.status.totalWeeks;
-    // dashed projection curve from current → target
-    return html`
-      <svg viewBox="0 0 600 200" style="width:100%; height:190px; display:block;">
-        <defs>
-          <linearGradient id="projGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#CBFF4D" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="#CBFF4D" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-        <line x1="40" y1="20" x2="40" y2="172" stroke="#ffffff10"/>
-        <line x1="40" y1="172" x2="588" y2="172" stroke="#ffffff10"/>
-        <line x1="40" y1="56" x2="588" y2="56" stroke="#ffffff08" stroke-dasharray="3 5"/>
-        <line x1="40" y1="114" x2="588" y2="114" stroke="#ffffff08" stroke-dasharray="3 5"/>
-        <text x="14" y="60" fill="#4a443b" font-size="10" font-family="Space Mono">${prog.target}</text>
-        <text x="14" y="118" fill="#4a443b" font-size="10" font-family="Space Mono">${Math.round((prog.start+prog.target)/2)}</text>
-        <text x="14" y="170" fill="#4a443b" font-size="10" font-family="Space Mono">${prog.start}</text>
-        <path d="M40 168 C 180 150, 360 96, 588 52 L588 172 L40 172 Z" fill="url(#projGrad)"/>
-        <path d="M40 168 C 180 150, 360 96, 588 52" fill="none" stroke="#CBFF4D" stroke-width="2.5" stroke-linecap="round" opacity="0.55" stroke-dasharray="2 6"/>
-        <circle cx="40" cy="168" r="5" fill="#5BA8F5" stroke="#15120e" stroke-width="3"/>
-        <circle cx="588" cy="52" r="5" fill="#CBFF4D" stroke="#15120e" stroke-width="3"/>
-        <text x="40" y="190" fill="#4a443b" font-size="9.5" font-family="Space Mono" text-anchor="middle">WK0</text>
-        <text x="314" y="190" fill="#4a443b" font-size="9.5" font-family="Space Mono" text-anchor="middle">WK${Math.round(total/2)}</text>
-        <text x="580" y="190" fill="#4a443b" font-size="9.5" font-family="Space Mono" text-anchor="end">WK${total}</text>
-      </svg>
-    `;
-  }
-
-  function progressChartSVG() {
-    const log = state.weightLog;
-    const startWt = D.client.weight;
-    const targetWt = D.client.targetWeight;
-    const totalWk = 8;
-    const targetRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
-
-    const w = 600, h = 260, pad = { l: 38, r: 28, t: 22, b: 30 };
-    const innerW = w - pad.l - pad.r;
-    const innerH = h - pad.t - pad.b;
-
-    // y-axis: anchor at startWt - 4 to startWt + 6 (gives enough headroom)
-    const yMin = startWt - 4;
-    const yMax = startWt + 6;
-    const yToPx = v => pad.t + innerH * (1 - (v - yMin) / (yMax - yMin));
-    const xToPx = wk => pad.l + innerW * ((wk - 1) / (totalWk - 1));
-
-    // trend (planned) line: start to startWt + rate * (week-1)
-    const trendPts = Array.from({length: totalWk}, (_, i) => ({
-      x: xToPx(i + 1),
-      y: yToPx(startWt + targetRate * i)
-    }));
-    const trendD = 'M ' + trendPts.map(p => `${p.x},${p.y}`).join(' L ');
-
-    // user logged points
-    const pts = log.filter(e => e.weight).sort((a, b) => a.week - b.week).map(e => ({
-      x: xToPx(e.week),
-      y: yToPx(+e.weight),
-      v: +e.weight,
-      wk: e.week
-    }));
-    const lineD = pts.length > 1 ? 'M ' + pts.map(p => `${p.x},${p.y}`).join(' L ') : '';
-    const areaD = pts.length > 1
-      ? `${lineD} L ${pts[pts.length-1].x},${h - pad.b} L ${pts[0].x},${h - pad.b} Z`
-      : '';
-
-    const yTicks = [];
-    for (let v = Math.ceil(yMin); v <= yMax; v += 2) yTicks.push(v);
-    const xTicks = Array.from({length: totalWk}, (_, i) => i + 1);
-
-    // most recent point label
-    const lastPt = pts[pts.length - 1];
-
-    return html`
-      <svg class="prog-chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
-        <defs>
-          <linearGradient id="progAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#CBFF4D" stop-opacity="0.32"/>
-            <stop offset="100%" stop-color="#CBFF4D" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-
-        <!-- grid -->
-        ${yTicks.map(v => `<line x1="${pad.l}" y1="${yToPx(v)}" x2="${w - pad.r}" y2="${yToPx(v)}" stroke="#ffffff0c" stroke-dasharray="3 5"/>`).join('')}
-
-        <!-- y-axis labels -->
-        ${yTicks.map(v => `<text x="${pad.l - 8}" y="${yToPx(v) + 4}" text-anchor="end" fill="#6F6759" font-size="10" font-family="Space Mono">${v}</text>`).join('')}
-
-        <!-- x-axis labels -->
-        ${xTicks.map(wk => `<text x="${xToPx(wk)}" y="${h - pad.b + 18}" text-anchor="middle" fill="#6F6759" font-size="10" font-family="Space Mono">W${wk}</text>`).join('')}
-
-        <!-- goal dotted horizontal line, if target is within y range, else label at top -->
-        ${targetWt <= yMax
-          ? `<line x1="${pad.l}" y1="${yToPx(targetWt)}" x2="${w - pad.r}" y2="${yToPx(targetWt)}" stroke="#6F6759" stroke-dasharray="1 4"/>
-             <text x="${w - pad.r - 2}" y="${yToPx(targetWt) - 6}" text-anchor="end" fill="#CBFF4D" font-size="10" font-family="Space Mono">${targetWt.toFixed(1)}</text>`
-          : `<text x="${w - pad.r - 2}" y="${pad.t + 4}" text-anchor="end" fill="#CBFF4D" font-size="10" font-family="Space Mono">↑ ${targetWt.toFixed(1)} goal</text>`
-        }
-
-        <!-- trend (dashed lime) line, always shown -->
-        <path d="${trendD}" fill="none" stroke="#CBFF4D" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 6" opacity="0.55"/>
-
-        <!-- actual data area + line -->
-        ${areaD ? `<path d="${areaD}" fill="url(#progAreaGrad)"/>` : ''}
-        ${lineD ? `<path d="${lineD}" fill="none" stroke="#CBFF4D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" filter="drop-shadow(0 0 6px rgba(203,255,77,0.35))"/>` : ''}
-
-        <!-- data points -->
-        ${pts.map(p => `
-          <circle cx="${p.x}" cy="${p.y}" r="5" fill="#CBFF4D" stroke="#15120E" stroke-width="2.5"/>
-          <text x="${p.x}" y="${p.y - 12}" text-anchor="middle" fill="#F4F1EA" font-size="10.5" font-family="Archivo" font-weight="700">${p.v.toFixed(1)}</text>
-        `).join('')}
-
-        <!-- highlight last point with vertical guide -->
-        ${lastPt ? `
-          <line x1="${lastPt.x}" y1="${pad.t}" x2="${lastPt.x}" y2="${h - pad.b}" stroke="#ffffff1a" stroke-dasharray="2 3"/>
-          <rect x="${lastPt.x - 36}" y="${h - pad.b - 36}" width="72" height="28" rx="6" fill="#15120E" stroke="#2F3D17"/>
-          <text x="${lastPt.x}" y="${h - pad.b - 22}" text-anchor="middle" fill="#6F6759" font-size="9" font-family="Space Mono" letter-spacing="0.05em">WEEK ${lastPt.wk}</text>
-          <text x="${lastPt.x}" y="${h - pad.b - 11}" text-anchor="middle" fill="#F4F1EA" font-size="11" font-family="Archivo" font-weight="700">${lastPt.v.toFixed(1)} kg</text>
-        ` : ''}
-      </svg>
-    `;
-  }
 
   // Back-compat alias (some other callers may still reference it)
-  function weightChartSVG() { return progressChartSVG(); }
 
   /* ──────────────────────────────────────── render */
+  /** Average weekly change between the first and last logged weigh-in, or null with fewer than two. */
+  function gainRate(logged) {
+    if (logged.length < 2) return null;
+    const a = logged[0], b = logged[logged.length - 1];
+    return b.week > a.week ? (b.weight - a.weight) / (b.week - a.week) : null;
+  }
+
+  function shortDate(iso) {
+    const d = new Date(iso + 'T00:00:00');
+    return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+
+  /** Line chart of logged weights (ink) against the plan's midpoint rate (dashed). */
+  function weightChartSVG(logged) {
+    const W = 640, H = 240, L = 36, R = 12, T = 12, B = 28;
+    const start = D.client.weight, target = D.client.targetWeight;
+    const planRate = (D.targets.weeklyGain.min + D.targets.weeklyGain.max) / 2;
+    const lastWk = logged.length ? logged[logged.length - 1].week : 0;
+    const weeks = Math.max(12, lastWk + 4);
+    const plan = w => start + planRate * w;
+    const vals = [start, plan(weeks), ...logged.map(e => e.weight)];
+    const lo = Math.floor(Math.min(...vals) - 0.5), hi = Math.ceil(Math.max(...vals) + 0.5);
+    const x = w => L + (w / weeks) * (W - L - R);
+    const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const step = Math.max(1, Math.ceil((hi - lo) / 4));
+    let grid = '';
+    for (let v = lo; v <= hi; v += step) {
+      grid += `<line class="chart__grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    }
+    for (let w = 0; w <= weeks; w += 4) grid += `<text x="${x(w)}" y="${H - 8}" text-anchor="middle">${w ? `Wk ${w}` : 'Start'}</text>`;
+    const pts = logged.map(e => [e.week, e.weight]);
+    const line = pts.map(([w, v], i) => `${i ? 'L' : 'M'}${x(w).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+    const label = logged.length
+      ? `Weight from ${start.toFixed(1)} kg to ${logged[logged.length - 1].weight.toFixed(1)} kg over ${lastWk} weeks; target ${target} kg`
+      : `No weigh-ins yet; start ${start.toFixed(1)} kg, target ${target} kg`;
+    return `<svg class="chart chart--weight" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+      ${grid}
+      <line class="chart__target" x1="${x(0)}" y1="${y(start)}" x2="${x(weeks)}" y2="${y(plan(weeks))}"/>
+      ${logged.length ? `<path class="chart__line" d="${line}"/>` : ''}
+      ${pts.map(([w, v]) => `<circle class="chart__dot" cx="${x(w).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5"/>`).join('')}
+    </svg>`;
+  }
+
   function render() {
     const view = document.getElementById('view');
+    const changed = view.dataset.current !== state.view;
     view.innerHTML = views[state.view]();
-    // nav active state
-    $$('.nav-item').forEach(a => a.classList.toggle('active', a.dataset.view === state.view));
-    $('#crumbView').textContent = view.dataset?.title || ({
-      overview: 'Overview', today: 'Today',
-      training: 'Training', nutrition: 'Nutrition',
-      supplements: 'Supplements', progress: 'Progress',
-      swaps: 'Food Swaps',
-    })[state.view] || 'Overview';
+    view.dataset.current = state.view;
+    $$('.nav__item, .tabbar__item, .sheet__item').forEach(a => {
+      if (a.dataset.view === state.view) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    const inSheet = ['supplements', 'swaps'].includes(state.view);
+    $('#moreBtn').toggleAttribute('aria-current', inSheet);
+    if (changed) {
+      view.classList.remove('is-entering');
+      void view.offsetWidth;
+      view.classList.add('is-entering');
+    }
     save();
   }
 
   /* ──────────────────────────────────────── event bindings (delegation) */
   function bindGlobal() {
-    $('#nav').addEventListener('click', e => {
-      const a = e.target.closest('.nav-item');
+    document.querySelector('.app').addEventListener('click', e => {
+      const a = e.target.closest('.nav__item, .tabbar__item[data-view], .sheet__item, .brand');
       if (!a) return;
       e.preventDefault();
+      setMoreSheet(false);
       go(a.dataset.view);
     });
-    $('#menuBtn').addEventListener('click', () => {
-      $('#sidebar').classList.toggle('open');
-    });
-    $('#bellBtn').addEventListener('click', () => {
-      toast('No new reminders today.', 'notifications');
-    });
-    $('#logBtn').addEventListener('click', openWeightModal);
+    $('#moreBtn').addEventListener('click', () => setMoreSheet($('#moreSheet').hidden));
     $('#modalClose').addEventListener('click', closeModal);
     $('#modal').addEventListener('click', e => {
       if (e.target.id === 'modal') closeModal();
     });
-    $('#profileChip').addEventListener('click', () => {
-      toast(`${D.client.name} · ${D.client.goal} · plan No. 01`, 'person');
-    });
     window.addEventListener('hashchange', () => { handleRoute(); render(); });
     document.addEventListener('keydown', e => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        $('#searchInput').focus();
-      }
-      if (e.key === 'Escape') closeModal();
+      if (e.key !== 'Escape') return;
+      if (!$('#modal').hidden) closeModal();
+      else if (!$('#moreSheet').hidden) { setMoreSheet(false); $('#moreBtn').focus(); }
     });
 
     /* ─── view-level delegated handlers — registered ONCE on #view */
@@ -2109,113 +975,98 @@
     root.addEventListener('change', onViewChange);
   }
 
-  function onViewClick(e) {
-    const root = $('#view');
+  /** Re-render the view and put keyboard focus back on the control that was used. */
+  function renderKeep(selector) {
+    render();
+    const el = selector && $(`#view ${selector}`);
+    if (el) el.focus({ preventScroll: true });
+  }
 
-    // dedicated buttons / interactive elements — these take priority over row-level clicks
+  function onViewClick(e) {
+    // Checkbox ticks are handled in onViewChange.
+    if (e.target.closest('input[type="checkbox"]')) return;
+
     const ext = e.target.closest('[data-toggle-ex]');
     if (ext) {
       const k = ext.dataset.toggleEx;
       if (state.expandedEx.has(k)) state.expandedEx.delete(k); else state.expandedEx.add(k);
-      e.stopPropagation();
-      render(); return;
-    }
-    const tdn = e.target.closest('[data-toggle-done]');
-    if (tdn) {
-      const k = tdn.dataset.toggleDone;
-      state.exDone[k] = !state.exDone[k];
-      toast(state.exDone[k] ? 'Exercise complete' : 'Marked incomplete');
-      e.stopPropagation();
-      render(); return;
+      return renderKeep(`[data-toggle-ex="${k}"]`);
     }
     const mt = e.target.closest('[data-meal-toggle]');
     if (mt) {
       const k = mt.dataset.mealToggle;
       if (state.expandedMeals.has(k)) state.expandedMeals.delete(k); else state.expandedMeals.add(k);
-      e.stopPropagation();
-      render(); return;
+      return renderKeep(`[data-meal-toggle="${k}"]`);
     }
-    // hydration — clicking a cup fills/unfills to that level
+    // Hydration: tapping a cup fills to that level; tapping the top filled cup empties it.
     const cup = e.target.closest('[data-cup]');
     if (cup) {
-      const [dStr, iStr] = cup.dataset.cup.split('-');
-      const d = +dStr, i = +iStr;
-      const current = state.hydration[d] || 0;
-      state.hydration[d] = current >= i ? i - 1 : i;
-      save();
-      render(); return;
+      const [d, i] = cup.dataset.cup.split('-').map(Number);
+      state.hydration[d] = (state.hydration[d] || 0) >= i ? i - 1 : i;
+      return renderKeep(`[data-cup="${cup.dataset.cup}"]`);
     }
-    // hydration — + button adds one cup
     const cupAdd = e.target.closest('[data-cup-add]');
     if (cupAdd) {
       const d = +cupAdd.dataset.cupAdd;
-      state.hydration[d] = Math.min(6, (state.hydration[d] || 0) + 1);
-      save();
-      render(); return;
+      state.hydration[d] = Math.min(HYDRATION_CUPS, (state.hydration[d] || 0) + 1);
+      return renderKeep(`[data-cup-add="${d}"]`);
     }
     const dp = e.target.closest('[data-day-pick]');
     if (dp) {
       state.selectedDay = +dp.dataset.dayPick;
-      render(); return;
+      return renderKeep(`[data-day-pick="${dp.dataset.dayPick}"]`);
     }
     const wt = e.target.closest('[data-workout]');
-    if (wt) { state.activeWorkout = wt.dataset.workout; render(); return; }
-    const td = e.target.closest('[data-todo]');
-    if (td) { state.todos[td.dataset.todo] = !state.todos[td.dataset.todo]; render(); return; }
+    if (wt) {
+      state.activeWorkout = wt.dataset.workout;
+      return renderKeep(`[data-workout="${wt.dataset.workout}"]`);
+    }
     const goDay = e.target.closest('[data-go-day]');
     if (goDay) {
       const day = +goDay.dataset.goDay;
       state.todayDay = day;
       state.selectedDay = day;
       const t = trainTypeOf(day);
-      if (['push','pull','legs','upper'].includes(t.type)) state.activeWorkout = t.type;
+      if (TRAINING_TYPES.includes(t.type)) state.activeWorkout = t.type;
       go('today');
       return;
     }
     const navTo = e.target.closest('[data-view]');
-    if (navTo) {
-      const v = navTo.dataset.view;
-      if (views[v]) { go(v); return; }
-    }
-    const act = e.target.closest('[data-action]');
-    if (act) {
-      const a = act.dataset.action;
-      if (a === 'open-today') go('today');
-      if (a === 'open-training') go('training');
-      if (a === 'open-nutrition') go('nutrition');
-      if (a === 'log-weight') openWeightModal();
-      if (a === 'how-it-works') toast('Walkthrough coming soon — for now, follow the timeline top to bottom.', 'play_circle');
-      if (a === 'supp-safety') toast('See README · references/supplement_safety.md for full citations.', 'shield');
-      if (a === 'export-progress') exportProgressCSV();
-      if (a === 'export-pdf-training-today') exportPlanPDF('training', 'today');
-      if (a === 'export-pdf-training-week') exportPlanPDF('training', 'week');
-      if (a === 'export-pdf-nutrition-today') exportPlanPDF('nutrition', 'today');
-      if (a === 'export-pdf-nutrition-week') exportPlanPDF('nutrition', 'week');
-      return;
-    }
+    if (navTo && views[navTo.dataset.view]) { go(navTo.dataset.view); return; }
 
-    // row-level expand fallbacks — only fire when no dedicated button was hit
-    const exClick = e.target.closest('.ex-row');
-    if (exClick) {
-      const card = exClick.closest('.ex-card');
-      const k = card.dataset.ex;
-      if (state.expandedEx.has(k)) state.expandedEx.delete(k); else state.expandedEx.add(k);
-      render(); return;
-    }
-    const mr = e.target.closest('.meal-row');
-    if (mr) {
-      const card = mr.closest('.meal-card');
-      const k = card.dataset.meal;
-      if (state.expandedMeals.has(k)) state.expandedMeals.delete(k); else state.expandedMeals.add(k);
-      render(); return;
-    }
+    const act = e.target.closest('[data-action]');
+    if (!act) return;
+    const actions = {
+      'open-today': () => go('today'),
+      'open-training': () => go('training'),
+      'open-nutrition': () => go('nutrition'),
+      'log-weight': () => openWeightModal(e),
+      'clear-sample': () => clearSample(),
+      'export-progress': () => exportProgressCSV(),
+      'export-pdf-training-today': () => exportPlanPDF('training', 'today'),
+      'export-pdf-training-week': () => exportPlanPDF('training', 'week'),
+      'export-pdf-nutrition-today': () => exportPlanPDF('nutrition', 'today'),
+      'export-pdf-nutrition-week': () => exportPlanPDF('nutrition', 'week'),
+    };
+    if (actions[act.dataset.action]) actions[act.dataset.action]();
   }
 
   function onViewChange(e) {
+    const box = e.target.closest('input[type="checkbox"][data-todo], input[type="checkbox"][data-toggle-done]');
+    if (box) {
+      const isTodo = 'todo' in box.dataset;
+      const key = isTodo ? box.dataset.todo : box.dataset.toggleDone;
+      (isTodo ? state.todos : state.exDone)[key] = box.checked;
+      render();
+      const again = $(`#view [data-${isTodo ? 'todo' : 'toggle-done'}="${key}"]`);
+      if (again) again.focus({ preventScroll: true });
+      return;
+    }
     const inp = e.target.closest('[data-log]');
     if (!inp) return;
     const [wkStr, field] = inp.dataset.log.split('-');
     const wk = +wkStr;
+    clearSample({ rerender: false });
     let entry = state.weightLog.find(en => en.week === wk);
     if (!entry) { entry = { week: wk }; state.weightLog.push(entry); }
     entry[field] = field === 'weight' ? (inp.value ? +inp.value : '') : inp.value;
@@ -2242,64 +1093,48 @@
   }
 
   /* ──────────────────────────────────────── PDF export (print to PDF) */
-  function exportPlanPDF(kind, scope) {
+  /** The complete printable HTML document for a plan. Pure: no side effects. */
+  function buildPrintDocument(kind, scope) {
     const isToday = scope === 'today';
+    const today = new Date().toISOString().slice(0, 10);
     let body, scopeLabel;
     if (kind === 'training') {
       const keys = isToday ? [state.activeWorkout] : ['push', 'pull', 'legs', 'upper', 'rest', 'flex'];
       body = buildTrainingPrintHTML(keys);
-      scopeLabel = isToday
-        ? `${state.activeWorkout.charAt(0).toUpperCase() + state.activeWorkout.slice(1)} Day`
-        : 'Full Week';
+      scopeLabel = isToday ? `${sentenceCase(state.activeWorkout)} day` : 'Full week';
     } else {
       const days = isToday ? [state.selectedDay] : [1, 2, 3, 4, 5, 6, 7];
       body = buildNutritionPrintHTML(days);
-      scopeLabel = isToday
-        ? `Day ${String(state.selectedDay).padStart(2,'0')} · ${esc(trainTypeOf(state.selectedDay).title)}`
-        : 'Full Week';
+      scopeLabel = isToday ? `Day ${state.selectedDay} · ${trainTypeOf(state.selectedDay).name}` : 'Full week';
     }
-    const title = kind === 'training'
-      ? `PRIME · ${D.client.name} · Training Plan`
-      : `PRIME · ${D.client.name} · Nutrition Plan`;
-
-    const doc = `<!doctype html>
+    const plan = kind === 'training' ? 'Training plan' : 'Nutrition plan';
+    return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${esc(title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap">
+<title>${esc(`Prime · ${D.client.name} · ${plan}`)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
 <style>${printStylesheet()}</style>
 </head>
 <body>
 <header class="p-cover">
-  <div class="p-brand">
-    <div class="p-mark">P<span>.</span></div>
-    <div>
-      <div class="p-name">PRIME</div>
-      <div class="p-sub">Fitness OS</div>
-    </div>
-  </div>
-  <div class="p-meta">
-    <div class="p-meta-row"><span>Client</span><b>${esc(D.client.name)}</b></div>
-    <div class="p-meta-row"><span>Goal</span><b>${esc(D.client.goal)}</b></div>
-    <div class="p-meta-row"><span>Plan</span><b>${kind === 'training' ? 'Training' : 'Nutrition'} · ${esc(scopeLabel)}</b></div>
-    <div class="p-meta-row"><span>Date</span><b>${esc(new Date().toISOString().slice(0,10))}</b></div>
-  </div>
+  <div class="p-brand"><span class="p-mark">P</span><span class="p-name">Prime</span></div>
+  <dl class="p-meta">
+    <div><dt>Plan</dt><dd>${esc(plan)} · ${esc(scopeLabel)}</dd></div>
+    <div><dt>For</dt><dd>${esc(D.client.name)} · ${esc(sentenceCase(D.client.goal))}</dd></div>
+    <div><dt>Printed</dt><dd>${esc(today)}</dd></div>
+  </dl>
 </header>
 ${body}
-<footer class="p-foot">PRIME · Fitness OS · ${esc(D.client.name)} · ${esc(new Date().toISOString().slice(0,10))}</footer>
+<footer class="p-foot">Prime · ${esc(D.client.name)} · ${esc(today)}</footer>
 <script>
   (function () {
     function waitForImages() {
-      var imgs = Array.from(document.images);
-      if (!imgs.length) return Promise.resolve();
-      return Promise.all(imgs.map(function (img) {
+      return Promise.all(Array.from(document.images).map(function (img) {
         if (img.complete && img.naturalWidth) return Promise.resolve();
         return new Promise(function (r) {
           var done = false;
-          function finish() { if (done) return; done = true; r(); }
+          function finish() { if (!done) { done = true; r(); } }
           img.addEventListener('load', finish);
           img.addEventListener('error', finish);
           setTimeout(finish, 4000);
@@ -2314,272 +1149,168 @@ ${body}
 <\/script>
 </body>
 </html>`;
+  }
 
+  function exportPlanPDF(kind, scope) {
     const w = window.open('', '_blank', 'width=900,height=1100');
-    if (!w) { toast('Allow popups to export the PDF.', 'error'); return; }
+    if (!w) { toast('Allow pop-ups for this page to export a PDF.'); return; }
     w.document.open();
-    w.document.write(doc);
+    w.document.write(buildPrintDocument(kind, scope));
     w.document.close();
-    const label = kind === 'training'
-      ? (isToday ? 'workout' : 'training plan')
-      : (isToday ? 'day' : 'nutrition plan');
-    toast(`${label.charAt(0).toUpperCase() + label.slice(1)} ready — choose "Save as PDF" in the print dialog.`, 'picture_as_pdf');
+    toast('Choose "Save as PDF" in the print dialog.');
   }
 
   function buildTrainingPrintHTML(keys) {
     const sections = keys.map(key => {
       const w = D.workouts[key];
       if (!w) return '';
-      const cyc = D.cycle.find(c => c.type === key) || {};
-      const title = `${key.charAt(0).toUpperCase() + key.slice(1)} Day`;
       const exHTML = w.exercises.length
-        ? w.exercises.map(ex => {
-            const hasImg = !!ex.image;
-            const imgUrl = hasImg ? exImage(ex.image, 0) : '';
-            return html`
-              <div class="p-ex ${hasImg ? 'has-img' : ''}">
-                <div class="p-ex-text">
-                  <div class="p-ex-head">
-                    <div class="p-ex-nm">${esc(ex.name)}${ex.primary ? ' <span class="p-pri">PRIMARY</span>' : ''}</div>
-                    <div class="p-ex-grp">${esc(ex.group || '')}</div>
-                  </div>
-                  <div class="p-ex-spec">
-                    <span><b>${ex.sets}</b> sets</span>
-                    <span><b>${esc(ex.reps)}</b> reps</span>
-                    <span>Rest <b>${esc(ex.rest)}</b></span>
-                    <span>Tempo <b>${esc(ex.tempo)}</b></span>
-                    <span>RIR <b>${esc(ex.rir)}</b></span>
-                  </div>
-                  ${ex.cue ? `<div class="p-ex-line"><b>Cue · </b>${esc(ex.cue)}</div>` : ''}
-                  ${ex.form ? `<div class="p-ex-line"><b>Form · </b>${esc(ex.form)}</div>` : ''}
-                </div>
-                ${hasImg ? `<div class="p-ex-img"><img src="${imgUrl}" alt="${esc(ex.name)} demonstration" crossorigin="anonymous"></div>` : ''}
-              </div>`;
-          }).join('')
-        : `<div class="p-empty">Free choice · listen to the body. Light cardio, mobility, or fun activity.</div>`;
+        ? w.exercises.map(ex => html`
+            <article class="p-item${ex.image ? ' p-item--img' : ''}">
+              <div>
+                <h3>${esc(ex.name)}${ex.primary ? ' <span class="p-tag">Main lift</span>' : ''}</h3>
+                <p class="p-spec">${ex.sets} × ${esc(ex.reps)} · rest ${esc(ex.rest)} · tempo ${esc(ex.tempo)} · RIR ${esc(ex.rir)} · ${esc(ex.group || '')}</p>
+                ${ex.cue ? `<p><b>Cue.</b> ${esc(ex.cue)}</p>` : ''}
+                ${ex.form ? `<p><b>Form.</b> ${esc(ex.form)}</p>` : ''}
+              </div>
+              ${ex.image ? `<img src="${exImage(ex.image, 0)}" alt="${esc(ex.name)}, start position">` : ''}
+            </article>`)
+        : '<p class="p-empty">Free choice: light cardio, mobility or a sport you enjoy.</p>';
       return html`
         <section class="p-section">
           <div class="p-sec-head">
-            <div>
-              <div class="p-sec-kicker">SESSION</div>
-              <h2>${esc(title)}</h2>
-              <div class="p-sec-sub">${esc((cyc.muscles || w.muscles || []).join(' · '))}</div>
-            </div>
-            <div class="p-sec-stats">
-              <div><span>Duration</span><b>${w.duration} min</b></div>
-              <div><span>Exercises</span><b>${w.exercises.length}</b></div>
-            </div>
+            <h2>${esc(sentenceCase(key))} · ${esc(sentenceList(w.muscles || []))}</h2>
+            <p>${w.exercises.length} exercises · ${w.duration} min</p>
           </div>
-          <div class="p-ex-list">${exHTML}</div>
+          ${exHTML}
         </section>`;
     }).join('');
     return `<main class="p-main">${sections}</main>`;
   }
 
   function buildNutritionPrintHTML(days) {
-    const cycleDays = D.cycle.filter(c => days.includes(c.day));
-    const isToday = days.length === 1;
-    const sections = cycleDays.map(c => {
+    const sections = D.cycle.filter(c => days.includes(c.day)).map(c => {
       const meals = D.meals[c.day] || [];
-      const mealHTML = meals.length
-        ? meals.map(m => html`
-            <div class="p-meal">
-              <div class="p-meal-head">
-                <div class="p-meal-time">${esc(m.time)}</div>
-                <div class="p-meal-nm">
-                  ${esc(m.name)}
-                  ${m.tag ? `<span class="p-meal-tag">${esc(m.tag)}</span>` : ''}
-                </div>
-                <div class="p-meal-stats">
-                  <b>${m.calories}</b> kcal · <b>${m.protein}g</b> P
-                </div>
-              </div>
-              <ul class="p-meal-foods">
-                ${m.foods.map(f => `<li>${f.em} ${esc(f.nm)} <span>${esc(f.qty)}</span></li>`).join('')}
-              </ul>
-              ${m.notes ? `<div class="p-meal-notes"><b>Note · </b>${esc(m.notes)}</div>` : ''}
-            </div>`).join('')
-        : `<div class="p-empty">No meals defined for this day.</div>`;
       return html`
         <section class="p-section">
           <div class="p-sec-head">
-            <div>
-              <div class="p-sec-kicker">DAY ${String(c.day).padStart(2,'0')}</div>
-              <h2>${esc(c.title)}</h2>
-              <div class="p-sec-sub">${esc((c.muscles || []).join(' · '))}</div>
-            </div>
-            <div class="p-sec-stats">
-              <div><span>Calories</span><b>${c.calories}</b></div>
-              <div><span>Protein</span><b>${c.protein}g</b></div>
-            </div>
+            <h2>Day ${c.day} · ${esc(c.name)}</h2>
+            <p>${c.calories.toLocaleString('en-US')} kcal · ${c.protein} g protein</p>
           </div>
-          <div class="p-meal-list">${mealHTML}</div>
+          ${meals.map(m => html`
+            <article class="p-item">
+              <div>
+                <h3><span class="p-time">${esc(m.time)}</span><span>${esc(m.name)}</span>${m.tag ? ` <span class="p-tag">${esc(tagLabel(m.tag))}</span>` : ''}<span class="p-right">${m.calories} kcal · ${m.protein} g</span></h3>
+                <ul class="p-foods">${m.foods.map(f => `<li>${esc(f.nm)} <span>${esc(f.qty)}</span></li>`)}</ul>
+                ${m.notes ? `<p class="p-note">${esc(m.notes)}</p>` : ''}
+              </div>
+            </article>`)}
         </section>`;
     }).join('');
-    const targetsRow = isToday ? '' : `
+    const targets = days.length === 1 ? '' : `
       <section class="p-section p-targets">
-        <div class="p-sec-head">
-          <div>
-            <div class="p-sec-kicker">DAILY TARGETS</div>
-            <h2>Weekly Macro Frame</h2>
-          </div>
-        </div>
-        <div class="p-targets-grid">
-          <div><span>Calories</span><b>${D.targets.calories.toLocaleString()}</b><small>kcal</small></div>
-          <div><span>Protein</span><b>${D.targets.protein}</b><small>g</small></div>
-          <div><span>Carbs</span><b>${D.targets.carbs}</b><small>g</small></div>
-          <div><span>Fats</span><b>${D.targets.fats}</b><small>g</small></div>
-          <div><span>Fibre</span><b>${D.targets.fibre}</b><small>g</small></div>
-          <div><span>Water</span><b>${D.targets.water}</b><small>L</small></div>
-        </div>
+        <h2>Daily targets</h2>
+        <dl>
+          <div><dt>Calories</dt><dd>${D.targets.calories.toLocaleString('en-US')} kcal</dd></div>
+          <div><dt>Protein</dt><dd>${D.targets.protein} g</dd></div>
+          <div><dt>Carbs</dt><dd>${D.targets.carbs} g</dd></div>
+          <div><dt>Fat</dt><dd>${D.targets.fats} g</dd></div>
+          <div><dt>Fibre</dt><dd>${D.targets.fibre} g</dd></div>
+          <div><dt>Water</dt><dd>${D.targets.water} L</dd></div>
+        </dl>
       </section>`;
-    return `<main class="p-main">${targetsRow}${sections}</main>`;
+    return `<main class="p-main">${targets}${sections}</main>`;
   }
 
   function printStylesheet() {
     return `
       * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; background: #fff; color: #16170f; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 12px; line-height: 1.45; }
-      h1, h2, h3 { font-family: 'Archivo', sans-serif; margin: 0; letter-spacing: -0.015em; color: #0e0f08; }
-      h2 { font-size: 22px; font-weight: 800; }
-      b { font-weight: 700; color: #0e0f08; }
-
-      .p-cover {
-        display: flex; justify-content: space-between; align-items: flex-end;
-        padding: 28px 32px 22px; border-bottom: 2px solid #16170f;
-      }
-      .p-brand { display: flex; align-items: center; gap: 14px; }
-      .p-mark {
-        width: 56px; height: 56px; background: #16170f; color: #d9ff5b;
-        font-family: 'Archivo', sans-serif; font-weight: 900; font-size: 28px;
-        display: flex; align-items: center; justify-content: center; border-radius: 14px;
-      }
-      .p-mark span { color: #d9ff5b; }
-      .p-name { font-family: 'Archivo', sans-serif; font-weight: 900; font-size: 24px; letter-spacing: -0.02em; }
-      .p-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: #6b6c5e; letter-spacing: 0.18em; text-transform: uppercase; }
-      .p-meta { display: grid; grid-template-columns: auto auto; gap: 4px 16px; font-family: 'Space Mono', monospace; font-size: 10.5px; }
-      .p-meta-row { display: contents; }
-      .p-meta-row span { color: #8a8b7c; text-transform: uppercase; letter-spacing: 0.14em; }
-      .p-meta-row b { color: #0e0f08; }
-
-      .p-main { padding: 22px 32px 40px; }
-
-      .p-section { margin: 0 0 26px; padding: 0 0 18px; border-bottom: 1px dashed #d8d9c8; break-inside: avoid; page-break-inside: avoid; }
-      .p-section:last-child { border-bottom: none; }
-      .p-sec-head {
-        display: flex; justify-content: space-between; align-items: flex-end;
-        margin-bottom: 14px; gap: 18px;
-      }
-      .p-sec-kicker { font-family: 'Space Mono', monospace; font-size: 9.5px; color: #8a8b7c; letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 4px; }
-      .p-sec-sub { font-family: 'Hanken Grotesk', sans-serif; font-size: 11px; color: #5a5b4f; margin-top: 3px; }
-      .p-sec-stats { display: flex; gap: 18px; font-size: 11px; }
-      .p-sec-stats > div { display: flex; flex-direction: column; align-items: flex-end; }
-      .p-sec-stats span { font-family: 'Space Mono', monospace; font-size: 9px; color: #8a8b7c; letter-spacing: 0.14em; text-transform: uppercase; }
-      .p-sec-stats b { font-family: 'Archivo', sans-serif; font-size: 18px; font-weight: 800; }
-
-      /* training */
-      .p-ex-list { display: flex; flex-direction: column; gap: 10px; }
-      .p-ex {
-        padding: 11px 14px; border: 1px solid #e6e7d3; border-radius: 9px;
-        break-inside: avoid; page-break-inside: avoid;
-      }
-      .p-ex.has-img {
-        display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px; align-items: stretch;
-      }
-      .p-ex.has-img .p-ex-text { min-width: 0; }
-      .p-ex-img {
-        background: #f7f7ec; border: 1px solid #e6e7d3; border-radius: 7px;
-        overflow: hidden; display: flex; align-items: center; justify-content: center;
-        min-height: 130px;
-      }
-      .p-ex-img img {
-        max-width: 100%; max-height: 160px; width: 100%; height: auto;
-        object-fit: contain; display: block;
-      }
-      .p-ex-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
-      .p-ex-nm { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13.5px; color: #0e0f08; }
-      .p-pri {
-        display: inline-block; background: #d9ff5b; color: #0e0f08; padding: 2px 6px;
-        border-radius: 4px; font-family: 'Space Mono', monospace; font-size: 8.5px;
-        letter-spacing: 0.14em; margin-left: 6px; vertical-align: middle;
-      }
-      .p-ex-grp { font-family: 'Space Mono', monospace; font-size: 9.5px; color: #8a8b7c; letter-spacing: 0.14em; text-transform: uppercase; }
-      .p-ex-spec {
-        display: flex; flex-wrap: wrap; gap: 14px;
-        font-size: 11px; color: #5a5b4f; padding: 5px 0 2px;
-        border-bottom: 1px dashed #ececdf; margin-bottom: 5px;
-      }
-      .p-ex-spec b { color: #16170f; }
-      .p-ex-line { font-size: 11px; color: #45463c; margin-top: 3px; }
-      .p-ex-line b { color: #0e0f08; }
-      .p-empty { font-size: 11px; color: #6b6c5e; font-style: italic; padding: 8px 0; }
-
-      /* nutrition */
-      .p-meal-list { display: flex; flex-direction: column; gap: 9px; }
-      .p-meal {
-        padding: 10px 14px; border: 1px solid #e6e7d3; border-radius: 9px;
-        break-inside: avoid; page-break-inside: avoid;
-      }
-      .p-meal-head { display: flex; align-items: center; gap: 14px; margin-bottom: 5px; }
-      .p-meal-time { font-family: 'Space Mono', monospace; font-size: 11px; color: #0e0f08; font-weight: 700; min-width: 48px; }
-      .p-meal-nm { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13px; color: #0e0f08; flex: 1; }
-      .p-meal-tag {
-        display: inline-block; background: #16170f; color: #d9ff5b; padding: 2px 7px;
-        border-radius: 4px; font-family: 'Space Mono', monospace; font-size: 8.5px;
-        letter-spacing: 0.14em; margin-left: 6px;
-      }
-      .p-meal-stats { font-family: 'Space Mono', monospace; font-size: 11px; color: #16170f; }
-      .p-meal-foods { list-style: none; padding: 0; margin: 4px 0 0; columns: 2; column-gap: 18px; }
-      .p-meal-foods li { font-size: 11px; color: #45463c; padding: 1.5px 0; break-inside: avoid; }
-      .p-meal-foods li span { color: #8a8b7c; margin-left: 5px; font-family: 'Space Mono', monospace; font-size: 10px; }
-      .p-meal-notes { font-size: 10.5px; color: #5a5b4f; margin-top: 6px; padding-top: 5px; border-top: 1px dashed #ececdf; }
-      .p-meal-notes b { color: #0e0f08; }
-
-      .p-targets { background: #f7f7ec; padding: 16px 18px; border: 1px solid #e6e7d3; border-radius: 11px; }
-      .p-targets-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 6px; }
-      .p-targets-grid > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
-      .p-targets-grid span { font-family: 'Space Mono', monospace; font-size: 9px; color: #8a8b7c; letter-spacing: 0.14em; text-transform: uppercase; }
-      .p-targets-grid b { font-family: 'Archivo', sans-serif; font-size: 22px; font-weight: 800; line-height: 1; }
-      .p-targets-grid small { font-family: 'Space Mono', monospace; font-size: 10px; color: #5a5b4f; }
-
-      .p-foot {
-        padding: 14px 32px; border-top: 1px solid #d8d9c8;
-        font-family: 'Space Mono', monospace; font-size: 9.5px; color: #8a8b7c;
-        letter-spacing: 0.16em; text-transform: uppercase; text-align: center;
-      }
-
-      @page { size: A4; margin: 14mm 12mm; }
-      @media print {
-        .p-cover { padding: 12px 6px 14px; }
-        .p-main { padding: 18px 6px 8px; }
-        .p-foot { padding: 8px 6px; }
-        .p-section { page-break-inside: auto; }
-      }
+      html, body { margin: 0; background: #fff; color: #1D1D1F; font: 400 11px/1.5 'Inter', system-ui, sans-serif; }
+      h2, h3, p, dl, dd, ul { margin: 0; }
+      h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+      h3 { font-size: 12px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+      b { font-weight: 600; }
+      .p-cover { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 12px; border-bottom: 1.5px solid #1D1D1F; }
+      .p-brand { display: flex; align-items: center; gap: 8px; }
+      .p-mark { width: 24px; height: 24px; border-radius: 7px; background: #1D1D1F; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+      .p-name { font-size: 16px; font-weight: 600; }
+      .p-meta { display: flex; gap: 20px; font-size: 10px; }
+      .p-meta dt { color: #6B6B70; }
+      .p-meta dd { font-weight: 600; }
+      .p-main { padding-top: 14px; }
+      .p-section { padding: 12px 0; border-bottom: 1px solid #ECECEA; }
+      .p-section:last-child { border-bottom: 0; }
+      .p-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+      .p-sec-head p { color: #6B6B70; }
+      .p-item { padding: 8px 0; border-top: 1px solid #ECECEA; break-inside: avoid; page-break-inside: avoid; }
+      .p-item--img { display: grid; grid-template-columns: 1fr 120px; gap: 12px; align-items: start; }
+      .p-item img { width: 120px; height: 90px; object-fit: cover; border-radius: 6px; background: #F6F6F4; }
+      .p-item p { margin-top: 3px; color: #3A3A3C; }
+      .p-spec { color: #6B6B70 !important; }
+      .p-tag { font-size: 9px; font-weight: 500; padding: 1px 6px; border-radius: 99px; background: #F0F0EE; color: #3A3A3C; }
+      .p-time { width: 40px; color: #6B6B70; font-weight: 500; font-variant-numeric: tabular-nums; }
+      .p-right { margin-left: auto; font-weight: 500; color: #3A3A3C; font-variant-numeric: tabular-nums; }
+      .p-foods { list-style: none; padding: 2px 0 0 46px; columns: 2; column-gap: 18px; }
+      .p-foods li { padding: 1px 0; break-inside: avoid; }
+      .p-foods span { color: #6B6B70; }
+      .p-note { padding-left: 46px; color: #B4540A !important; }
+      .p-empty { color: #6B6B70; }
+      .p-targets dl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 8px; }
+      .p-targets dt { color: #6B6B70; font-size: 10px; }
+      .p-targets dd { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .p-foot { padding-top: 10px; border-top: 1px solid #ECECEA; color: #6B6B70; font-size: 9px; text-align: center; }
+      @page { size: A4; margin: 16mm; }
     `;
   }
 
   /* ──────────────────────────────────────── modal */
-  function openWeightModal() {
-    const lastWk = Math.max(0, ...state.weightLog.map(e => e.week));
-    const wk = (lastWk || 0) + 1;
-    $('#modalTitle').textContent = `Log week ${wk} weight`;
-    $('#modalBody').innerHTML = html`
-      <label>Week</label>
-      <input type="number" id="logWk" value="${wk}" min="1" max="40">
-      <label>Date</label>
-      <input type="number" id="logWkOnly" value="${wk}" hidden>
-      <input type="text" id="logDate" placeholder="YYYY-MM-DD" style="width:100%; padding:12px 14px; background:var(--bg-3); border:1px solid var(--border); border-radius:12px; color:var(--text-0); font-family:var(--f-mono); font-size:14px; outline:none; margin:8px 0 14px;">
-      <label>Weight (kg)</label>
-      <input type="number" step="0.1" id="logWeight" placeholder="0.0">
-      <label>Note (optional)</label>
-      <input type="text" id="logNote" placeholder="—" style="width:100%; padding:10px 14px; background:var(--bg-3); border:1px solid var(--border); border-radius:12px; color:var(--text-0); font-family:var(--f-body); font-size:13px; outline:none; margin:8px 0 14px;">
-      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:8px;">
-        <button class="btn ghost" id="logCancel">Cancel</button>
-        <button class="btn" id="logSave"><span class="mat sm">save</span> Save</button>
-      </div>
-    `;
+  function setMoreSheet(open) {
+    $('#moreSheet').hidden = !open;
+    $('#moreBtn').setAttribute('aria-expanded', String(open));
+  }
+
+  let modalTrigger = null;
+  function trapTab(e) {
+    if (e.key !== 'Tab') return;
+    const f = [...$('.modal-card').querySelectorAll('button, input, select, textarea, a[href]')]
+      .filter(el => !el.disabled && !el.hidden && el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!e.target.closest('.modal-card')) { e.preventDefault(); first.focus(); }
+  }
+  function openModal(title, bodyHTML, triggerEl, focusSel) {
+    modalTrigger = triggerEl || document.activeElement;
+    $('#modalTitle').textContent = title;
+    $('#modalBody').innerHTML = bodyHTML;
     $('#modal').hidden = false;
-    setTimeout(() => $('#logWeight').focus(), 60);
+    document.addEventListener('keydown', trapTab);
+    const target = (focusSel && $(focusSel)) || $('.modal-card input, .modal-card button');
+    if (target) target.focus();
+  }
+
+  function openWeightModal(e) {
+    const trigger = (e && e.target && e.target.closest('button, a')) || document.activeElement;
+    const lastWk = Math.max(0, ...state.weightLog.filter(x => !x.sample).map(x => x.week));
+    const wk = (lastWk || 0) + 1;
+    const today = new Date().toISOString().slice(0, 10);
+    openModal(`Log week ${wk} weight`, html`
+      <div class="field"><label class="field__label" for="logWeight">Weight (kg)</label>
+        <input class="input" type="number" step="0.1" min="30" max="250" id="logWeight" inputmode="decimal" placeholder="${D.client.weight.toFixed(1)}"></div>
+      <div class="grid" style="gap:12px">
+        <div class="field span-6"><label class="field__label" for="logWk">Week</label>
+          <input class="input" type="number" id="logWk" value="${wk}" min="1" max="40"></div>
+        <div class="field span-6"><label class="field__label" for="logDate">Date</label>
+          <input class="input" type="date" id="logDate" value="${today}"></div>
+      </div>
+      <div class="field"><label class="field__label" for="logNote">Note (optional)</label>
+        <input class="input" type="text" id="logNote" placeholder="Morning, after the bathroom"></div>
+      <div class="modal-card__actions">
+        <button type="button" class="btn btn--ghost" id="logCancel">Cancel</button>
+        <button type="button" class="btn btn--primary" id="logSave">Save</button>
+      </div>
+    `, trigger, '#logWeight');
     $('#logCancel').addEventListener('click', closeModal);
     $('#logSave').addEventListener('click', () => {
       const wk = +$('#logWk').value;
@@ -2587,6 +1318,7 @@ ${body}
       if (!wk || !weight) { toast('Enter a weight', 'error'); return; }
       const date = $('#logDate').value || new Date().toISOString().slice(0,10);
       const note = $('#logNote').value || '';
+      clearSample({ rerender: false });
       let entry = state.weightLog.find(e => e.week === wk);
       if (entry) Object.assign(entry, { weight, date, note });
       else state.weightLog.push({ week: wk, weight, date, note });
@@ -2597,7 +1329,18 @@ ${body}
       if (state.view === 'progress' || state.view === 'overview') render();
     });
   }
-  function closeModal() { $('#modal').hidden = true; }
+  function closeModal() {
+    if ($('#modal').hidden) return;
+    $('#modal').hidden = true;
+    document.removeEventListener('keydown', trapTab);
+    const t = modalTrigger;
+    modalTrigger = null;
+    if (t && document.contains(t)) t.focus();
+    else if (t && t.dataset && t.dataset.action) {
+      const again = $(`[data-action="${t.dataset.action}"]`);
+      if (again) again.focus();
+    }
+  }
 
   /* ──────────────────────────────────────── init */
   function init() {
@@ -2605,9 +1348,11 @@ ${body}
     handleRoute();
     bindGlobal();
     render();
-    setTimeout(() => {
-      $('#pWeek').textContent = state.weightLog.length;
-    }, 50);
+    $('#pWeek').textContent = planWeek();
+    // Browser tests load the page with ?test to reach pure builders. Not present otherwise.
+    if (/[?&]test\b/.test(location.search)) {
+      window.__primeTest = { buildPrintDocument, buildTrainingPrintHTML, buildNutritionPrintHTML };
+    }
   }
 
   if (document.readyState === 'loading') {

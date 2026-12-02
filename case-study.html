@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prime: case study</title>
+  <meta name="description" content="Redesigning Prime, a personal training and nutrition app, from a generic dark dashboard into a calm, light product.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .cs { max-width: 1080px; margin: 0 auto; padding: var(--s-14) var(--s-6) 96px; }
+    .cs__top { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); margin-bottom: var(--s-14); }
+    .cs__brand { font-weight: 600; letter-spacing: -.01em; }
+    .cs__hero h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.05; letter-spacing: -.035em; font-weight: 650; max-width: 16ch; }
+    .cs__lede { font-size: var(--fs-17); color: var(--ink-2); max-width: 60ch; margin-top: var(--s-5); }
+    .cs__facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-4); margin-top: var(--s-10); border-top: 1px solid var(--line-strong); padding-top: var(--s-5); }
+    .cs__facts dt { font-size: var(--fs-12); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .cs__facts dd { margin: var(--s-1) 0 0; font-size: var(--fs-15); }
+    .cs section { margin-top: 96px; }
+    .cs__eyebrow { font-size: var(--fs-13); color: var(--muted); font-weight: 500; }
+    .cs h2 { font-size: var(--fs-34); letter-spacing: -.025em; line-height: 1.15; font-weight: 650; margin-top: var(--s-2); max-width: 22ch; }
+    .cs h3 { font-size: var(--fs-17); font-weight: 600; letter-spacing: -.01em; }
+    .cs p + p { margin-top: var(--s-4); }
+    .cs__body { color: var(--ink-2); max-width: 64ch; margin-top: var(--s-5); }
+    .cs__body li { padding-left: var(--s-5); position: relative; margin-top: var(--s-2); }
+    .cs__body li::before { content: ''; position: absolute; left: 4px; top: .7em; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+    .shot { margin-top: var(--s-8); }
+    .shot img { width: 100%; height: auto; border-radius: var(--r-card); border: 1px solid var(--line-strong); background: var(--surface); }
+    .shot figcaption { font-size: var(--fs-13); color: var(--muted); margin-top: var(--s-3); }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-6); }
+    .pair--phone { grid-template-columns: 2fr 1fr; align-items: start; }
+    .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-5); }
+    .trio .shot { margin-top: var(--s-8); }
+    .chosen img { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--s-3); margin-top: var(--s-8); }
+    .swatch { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-tile); overflow: hidden; }
+    .swatch__chip { height: 64px; border-bottom: 1px solid var(--line); }
+    .swatch__label { padding: var(--s-3); font-size: var(--fs-13); }
+    .swatch__label code { display: block; color: var(--muted); font-size: var(--fs-12); }
+    .type-scale { margin-top: var(--s-8); background: var(--surface); border-radius: var(--r-card); padding: var(--s-6); display: grid; gap: var(--s-3); }
+    .type-scale div { display: flex; align-items: baseline; gap: var(--s-5); border-bottom: 1px solid var(--line); padding-bottom: var(--s-3); }
+    .type-scale div:last-child { border-bottom: 0; padding-bottom: 0; }
+    .type-scale code { width: 56px; flex: none; font-size: var(--fs-12); color: var(--muted); }
+    .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-4); margin-top: var(--s-8); }
+    .cols .card p { color: var(--ink-2); font-size: var(--fs-14); margin-top: var(--s-2); }
+    .numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-4); margin-top: var(--s-8); }
+    .numbers .num { font-size: var(--fs-34); font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .numbers .num s { color: var(--muted); font-weight: 400; font-size: var(--fs-22); margin-right: var(--s-2); }
+    .numbers p { color: var(--muted); font-size: var(--fs-14); }
+    .cs__end { margin-top: 96px; }
+    @media (max-width: 760px) {
+      .cs { padding-top: var(--s-8); }
+      .cs__facts { grid-template-columns: 1fr 1fr; row-gap: var(--s-5); }
+      .pair, .pair--phone, .trio, .cols, .numbers { grid-template-columns: 1fr; }
+      .cs section { margin-top: 72px; }
+      .swatches { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main class="cs">
+    <header class="cs__top">
+      <span class="cs__brand">Prime</span>
+      <a class="btn btn--primary" href="index.html">Open the app</a>
+    </header>
+
+    <div class="cs__hero">
+      <p class="cs__eyebrow">Case study · Product design and front end</p>
+      <h1>From a generic dashboard to a calm training companion</h1>
+      <p class="cs__lede">Prime is a personal plan for a 24-week lean bulk: four training days a week, a rotating meal plan, a supplement schedule and a weight log. The first version worked, but it looked like every other dark AI dashboard. This is how I redesigned it.</p>
+      <dl class="cs__facts">
+        <div><dt>Role</dt><dd>Design and build</dd></div>
+        <div><dt>Scope</dt><dd>7 screens, desktop and phone</dd></div>
+        <div><dt>Stack</dt><dd>HTML, CSS, vanilla JS</dd></div>
+        <div><dt>Year</dt><dd>2026</dd></div>
+      </dl>
+    </div>
+
+    <section aria-labelledby="problem">
+      <p class="cs__eyebrow">01 · Problem</p>
+      <h2 id="problem">It did everything, and said all of it at once</h2>
+      <div class="cs__body">
+        <p>The first version had every feature the plan needed, but the screen was competing with itself. A neon accent on every element, three typefaces, emoji next to icons, monospace labels in capitals and a search bar that searched nothing. It read as a template, not a product.</p>
+        <ul>
+          <li>Status chips such as "All systems ready" that carried no information.</li>
+          <li>Cards with placeholder numbers, like an adherence score that was always zero.</li>
+          <li>No clear answer to the one question the app exists for: what do I do today?</li>
+        </ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="beforeafter">
+      <p class="cs__eyebrow">02 · Before and after</p>
+      <h2 id="beforeafter">One dark panel for today, everything else steps back</h2>
+      <div class="pair">
+        <figure class="shot">
+          <img src="case-study/before-overview.png" width="1440" height="900" alt="The original Overview screen: a near-black dashboard with lime-green buttons, emoji, monospace capital labels, a search bar and many competing cards.">
+          <figcaption>Before. Twelve cards on one screen, each with the same weight.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="case-study/after-overview.png" width="1440" height="900" alt="The redesigned Overview screen: a light grey page with white cards, a single dark panel showing today's Push session, and a quiet sidebar.">
+          <figcaption>After. Today's session leads; the week, weight and supplements sit below it.</figcaption>
+        </figure>
+      </div>
+      <div class="pair pair--phone">
+        <figure class="shot">
+          <img src="case-study/after-training.png" width="1440" height="900" alt="The redesigned Training screen: a day switcher, the session summary and a list of exercises with sets, reps and rest times.">
+          <figcaption>Training. Exercises read as a list you can tick off, with details one tap away.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="case-study/after-mobile.png" width="390" height="844" alt="The redesigned Overview on a phone: the dark session panel at the top and a tab bar along the bottom.">
+          <figcaption>Phone. The sidebar becomes a five-tab bar with a More sheet.</figcaption>
+        </figure>
+      </div>
+      <p class="note note--sample" style="margin-top: var(--s-6)">The weight history in these screens is sample data, labelled as such in the app, so the charts have something to show before the first real weigh-in.</p>
+    </section>
+
+    <section aria-labelledby="direction">
+      <p class="cs__eyebrow">03 · Direction</p>
+      <h2 id="direction">Three directions, one chosen</h2>
+      <div class="cs__body">
+        <p>I mocked the same Overview three ways before writing any production CSS. Night kept the dark theme but calmed it down. Editorial leaned on large type and rules. Studio used a light canvas, white cards and a single dark panel for the thing that matters today.</p>
+        <p>Studio won because it gives the eye one place to land. It also prints well, which matters for a plan people stick on the fridge.</p>
+      </div>
+      <div class="trio">
+        <figure class="shot">
+          <img src="case-study/direction-A-night.png" alt="Direction A, Night: a refined dark theme with muted cards and a soft green accent.">
+          <figcaption>A · Night</figcaption>
+        </figure>
+        <figure class="shot chosen">
+          <img src="case-study/direction-B-studio.png" alt="Direction B, Studio: a light theme with white cards and one dark panel for today's session.">
+          <figcaption>B · Studio, chosen</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="case-study/direction-C-editorial.png" alt="Direction C, Editorial: large headline type, thin rules and very few boxes.">
+          <figcaption>C · Editorial</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section aria-labelledby="system">
+      <p class="cs__eyebrow">04 · System</p>
+      <h2 id="system">A small set of tokens, used everywhere</h2>
+      <div class="cs__body">
+        <p>Every colour, size, radius and duration lives in CSS custom properties. The accent is used for progress only: a bar filling, a set ticked off. It never decorates.</p>
+      </div>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch__chip" style="background:var(--bg)"></div><div class="swatch__label">Canvas<code>#F3F3F1</code></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:var(--surface)"></div><div class="swatch__label">Surface<code>#FFFFFF</code></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:var(--ink)"></div><div class="swatch__label">Ink<code>#1D1D1F</code></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:var(--muted)"></div><div class="swatch__label">Muted<code>#6B6B70</code></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:var(--inverse)"></div><div class="swatch__label">Inverse panel<code>#111113</code></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:var(--accent)"></div><div class="swatch__label">Progress<code>#9BE15D</code></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:var(--warn-bg)"></div><div class="swatch__label">Caution<code>#B4540A on #FFF4E8</code></div></div>
+      </div>
+      <div class="type-scale" aria-label="Type scale, Inter">
+        <div><code>44</code><span style="font-size:var(--fs-44);font-weight:650;letter-spacing:-.03em">Push day</span></div>
+        <div><code>34</code><span style="font-size:var(--fs-34);font-weight:650;letter-spacing:-.02em">62.4 kg</span></div>
+        <div><code>22</code><span style="font-size:var(--fs-22);font-weight:600">This week</span></div>
+        <div><code>15</code><span>Bench press, 4 sets of 8 to 10, 90 seconds rest</span></div>
+        <div><code>13</code><span style="font-size:var(--fs-13);color:var(--muted)">Logged on Monday</span></div>
+      </div>
+      <div class="cols">
+        <div class="card"><h3>Layout</h3><p>Page header, one inverse panel, cards on a 12-column grid. Spacing on a 4 px scale.</p></div>
+        <div class="card"><h3>Data</h3><p>Stat, bar, meter, week tiles and an SVG line chart with a dashed plan line.</p></div>
+        <div class="card"><h3>Controls</h3><p>Three button weights, a segmented control, custom checkboxes, fields, disclosures, a modal and a toast.</p></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="build">
+      <p class="cs__eyebrow">05 · Build</p>
+      <h2 id="build">Rebuilt the styles, kept the logic</h2>
+      <div class="cs__body">
+        <p>No framework and no build step. Views are template-string functions, events are delegated from one container, and state lives in local storage. I replaced the stylesheet and the markup each view returns, and left the plan data and storage untouched, so nobody's saved progress was lost.</p>
+        <ul>
+          <li>Inline SVG icon sprite instead of an icon font and emoji.</li>
+          <li>Keyboard and screen reader: a skip link, focus moved to the page on each route change, a focus-trapped modal that returns focus, and real labels on meters and charts.</li>
+          <li>Every text colour checked against WCAG AA by an automated test on all seven screens.</li>
+          <li>Below 900 px the sidebar becomes a tab bar; no screen scrolls sideways at 375 px.</li>
+          <li>Reduced-motion users get no transitions. Print gets a clean training and meal sheet.</li>
+          <li>Sixty-plus browser tests run headless Chromium against the real page.</li>
+        </ul>
+      </div>
+      <div class="numbers">
+        <div class="card"><div class="num"><s>5,340</s>504</div><p>Lines of CSS</p></div>
+        <div class="card"><div class="num"><s>2,618</s>1,361</div><p>Lines of JavaScript</p></div>
+        <div class="card"><div class="num"><s>3</s>1</div><p>Typefaces</p></div>
+      </div>
+    </section>
+
+    <footer class="cs__end">
+      <a class="btn btn--primary" href="index.html">Open the app</a>
+    </footer>
+  </main>
+</body>
+</html>

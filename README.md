@@ -1,68 +1,89 @@
-# PRIME — Fitness OS
+# Prime
 
-A personal fitness operating system combining training, nutrition, supplements,
-and progress tracking in one premium dashboard. Built as a static
-single-page app — no framework, no build step, opens in any browser.
+A personal training and nutrition plan for a 24-week lean bulk, built as a
+small web app. It answers one question first: what do I do today? Then it
+covers the week, the meals, the supplements and the weight trend.
 
-**Live demo:** _(add your Vercel URL here once deployed)_
+**Live demo:** https://prime-fitness-os.vercel.app  
+**Case study:** [case-study.html](case-study.html)
 
 ## Features
 
-- **Overview** — command-center dashboard with today's mission briefing, weekly
-  cycle, system status tiles, weight projection, energy balance, and a daily
-  checklist.
-- **Today** — drill-down into the current day's workout, meals, and supplements.
-- **Training** — Push / Pull / Legs / Upper workouts with expandable exercise
-  cards, real demonstration images (from the open-source
-  [free-exercise-db](https://github.com/yuhonas/free-exercise-db)), coach cues,
-  and form tips.
-- **Nutrition** — 7-day rotating meal plan with macro rings, hydration tracker
-  (clickable cup pips), key nutrient breakdown, and today-adherence scoring.
-- **Supplements** — timing-safe stack with iron / D3 / Milga warnings,
-  interaction rules, and a re-check schedule.
-- **Progress** — 8-week weight log with projection chart and decision-tree
-  adjustment guide (gain too slow / on-track / too fast).
-- **Food Swaps** — quick substitution chart by macro group.
+- **Overview**: today's session in one dark panel, the week at a glance,
+  body weight against the plan, and today's supplements.
+- **Today**: the workout, meals and supplements for the current day, with
+  checkboxes that are saved.
+- **Training**: four sessions (push, pull, legs, upper) with sets, reps,
+  rest, coaching cues and demonstration images from the open
+  [free-exercise-db](https://github.com/yuhonas/free-exercise-db).
+- **Nutrition**: a 7-day meal plan, calorie and macro targets, and a
+  hydration tracker.
+- **Supplements**: what to take and when, with the timing rules that keep
+  iron, vitamin D and the rest apart.
+- **Progress**: a weight log, a chart against the planned gain rate and a
+  guide for adjusting calories. Until the first weigh-in it shows clearly
+  labelled sample data.
+- **Food swaps**: substitutions by macro group.
+- **Print and PDF**: clean training and meal sheets.
+
+## Design
+
+Light canvas, white cards and one dark panel for what matters today. One
+typeface (Inter), one accent colour used only for progress, and an inline
+SVG icon set. All colours, sizes, radii and durations are CSS custom
+properties at the top of `styles.css`.
+
+- Keyboard and screen reader support: skip link, focus moved on each route
+  change, focus-trapped modal, labelled meters and charts.
+- Text contrast meets WCAG AA on every screen (checked by a test).
+- Below 900 px the sidebar becomes a bottom tab bar.
+- Respects reduced motion.
+
+The design spec, plan and explored directions are in `../design/`.
+
+## Case study
+
+[case-study.html](case-study.html) walks through the problem, before and
+after screenshots, the three directions explored, the design system and the
+build decisions. Its images are in `case-study/`.
 
 ## Tech
 
-- Pure HTML + CSS + vanilla JavaScript — no framework, no build step
-- State persists in `localStorage`
-- Hash-based routing (each view is a `#hash` URL)
-- Dark-mode SaaS aesthetic: Archivo + Hanken Grotesk + Space Mono,
-  warm-dark surfaces with a lime-green accent
-- Material Symbols + emoji for iconography
-- Exercise demo images pulled live from the GitHub-hosted free-exercise-db
+- HTML, CSS and vanilla JavaScript. No framework, no build step.
+- Hash-based routing; state persists in `localStorage`.
+- Browser tests in `../tests/` (headless Chromium via playwright-core):
+  `node tests/run.js` from the project root.
 
 ## Run locally
 
-Just open `index.html` in a modern browser. No server, no dependencies.
+Open `index.html` in a modern browser. No server, no dependencies.
 
 ```bash
-# or serve it locally if you prefer
+# or serve it if you prefer
 python -m http.server 8000
 # then visit http://localhost:8000
 ```
 
 ## Deploy
 
-Static site — drops straight onto any host. For Vercel:
+Static site, so it works on any host. For Vercel:
 
-1. Push this repo to GitHub.
-2. Open [vercel.com/new](https://vercel.com/new), import the repo.
-3. Framework Preset: **Other** (it's vanilla static).
-4. Build & Output settings: leave blank — Vercel serves `index.html` from
-   the project root automatically.
+1. Push this folder to GitHub.
+2. Open [vercel.com/new](https://vercel.com/new) and import the repo.
+3. Framework preset: **Other**.
+4. Leave build and output settings blank.
 5. Click **Deploy**.
 
 ## File layout
 
 ```
 .
-├── index.html        — app shell (sidebar + topbar + view container)
-├── styles.css        — design system + every component
-├── data.js           — client's plan (Azazy's data lives here)
-├── app.js            — router, state, view renderers, event delegation
+├── index.html        app shell: sidebar, tab bar, view container, icon sprite
+├── styles.css        tokens, layout, components, views, print
+├── data.js           the plan: training, meals, supplements, targets
+├── app.js            router, state, views, events
+├── case-study.html   portfolio write-up
+├── case-study/       screenshots used by the case study
 └── README.md
 ```
 
